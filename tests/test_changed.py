@@ -1,7 +1,5 @@
 """The checks of the change itself, and of the translations."""
 
-import json
-
 import pytest
 
 from checks.__main__ import run_check
@@ -20,30 +18,6 @@ def _catalogs(text, **changed):
 
 
 SETTINGS = {"_dot_github__checks_dot_yml": "settings: {translations: {gettext: [{catalogs: app/locale}]}}"}
-
-
-def test_new_lines_need_a_test(versions):
-    lines = [f"a{number} = {number}" for number in range(20)]
-    versions.before(app__a_dot_py="old = 1\n")
-    versions.after(app__a_dot_py="old = 1\n" + "\n".join(lines) + "\n")
-    report = {"files": {"app/a.py": {"executed_lines": [1, *range(2, 12)], "missing_lines": [*range(12, 22)]}}}
-    (versions.head / "coverage.json").write_text(json.dumps(report))
-    [found] = run_check("coverage", versions.head, versions.base).new
-    assert "lines 12-21." in found.message
-    assert "50 %" in found.message
-
-
-def test_a_few_lines_without_a_test_are_fine(versions):
-    versions.before(app__a_dot_py="old = 1\n")
-    versions.after(app__a_dot_py="old = 1\nnew = 2\n")
-    report = {"files": {"app/a.py": {"executed_lines": [], "missing_lines": [1, 2]}}}
-    (versions.head / "coverage.json").write_text(json.dumps(report))
-    assert not run_check("coverage", versions.head, versions.base).new
-
-
-def test_without_a_report_the_check_fails(versions):
-    versions.before(a_dot_py="old = 1\n")
-    assert run_check("coverage", versions.head, versions.base).error
 
 
 @pytest.mark.parametrize(

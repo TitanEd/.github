@@ -37,16 +37,21 @@ Only an administrator merges changes to `.github/`, because the checks themselve
 | `outside-links` | Links to other websites that lead nowhere |
 | `pictures` | Pictures that cannot be opened or are bigger than 300 KB |
 | `old-migrations` | Changed or deleted migrations that servers have run already |
-| `coverage` | New lines no test runs; it reads the report of the tests before it |
 
-These need a running Open edX. They start a throwaway one, with nothing in its database:
+These run the repository's own tests, inside a throwaway Open edX or without one:
+
+| Name | What it finds |
+| --- | --- |
+| `tests` | Tests that did not fail before, and that fail twice |
+| `repeated-queries` | Lines that asked the database once for every row while the tests ran (run `tests` first) |
+| `coverage` | New lines no test ran (run `tests` first) |
+
+These need the throwaway Open edX. There is nothing in its database:
 
 | Name | What it finds |
 | --- | --- |
 | `loads` | LMS or Studio that do not start, modules that do not load, and imports inside functions that lead nowhere |
 | `migrations` | Changes of a model without a migration, and migrations that clash |
-| `tests` | Tests of the repository that failed neither before nor by chance |
-| `repeated-queries` | Lines that asked the database once for every row while the tests ran (run `tests` first) |
 | `access` | Addresses a visitor, a learner or an administrator of another site can call but should not |
 
 A repository runs those it needs, and can add its own (below).
@@ -98,9 +103,9 @@ settings:          # options of single checks
 | `links` | `elsewhere` |
 | `texts` | `skip` |
 | `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`); `messages`: the same for React apps (`folders`, which may be in another `repository`) |
-| `coverage` | `report`: the JSON report of coverage.py; `least`: how many percent of the new lines, 90 when it is not given |
 | `pictures` | `limit_kb` |
-| `tests` | `cms`: test files that need Studio; all others run in the LMS |
+| `tests` | `cms`: test files that need Studio, all others run in the LMS; `here`: the folder of tests that need no Open edX (the variable `TESTS_HOME` names the environment with what they need); `only`: the test files |
+| `coverage` | `of`: the packages whose lines count; `least`: how many percent of the new lines, 90 when it is not given |
 | `repeated-queries` | `skip`: files that may repeat a query, such as commands that run at night |
 | `access` | `folder`: where the two files below are, `tests/access` when it is not given |
 | `platform` | `needs`: the apps of our other packages, each with the files that cannot run without it |

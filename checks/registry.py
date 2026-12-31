@@ -11,6 +11,7 @@ from . import (
     html,
     libraries,
     links,
+    own_tests,
     pictures,
     platform,
     python,
@@ -71,21 +72,23 @@ CHECKS = {
     "pictures": Check("Broken and big pictures", (pictures.pictures,)),
     "old-migrations": Check("Migrations in use stay as they are", (changed.old_migrations,), of_changes=True),
 }
-# Reads what the tests of the repository have just written.
-AFTER_THE_TESTS = {"coverage": Check("New code is tested", (changed.tested,), of_changes=True)}
+# The repository's own tests, and what they show. They run inside Open edX unless the setting "tests: here" says no.
+WITH_TESTS = {
+    "tests": Check("The repo's own tests", (own_tests.tests,), slow=True, again=own_tests.still_failing),
+    "repeated-queries": Check("Slow queries: one query for every row", (own_tests.repeated_queries,), slow=True),
+    "coverage": Check("New code is tested", (own_tests.tested,), of_changes=True),
+}
 # These need a running Open edX (platform/start.sh).
 ON_THE_PLATFORM = {
     "loads": Check("LMS and Studio start, and every module loads", (platform.loads,), slow=True),
     "migrations": Check("Database changes have a migration", (platform.migrations,), slow=True),
-    "tests": Check("The repo's own tests", (platform.tests,), slow=True, again=platform.still_failing),
-    "repeated-queries": Check("Slow queries: one query for every row", (platform.repeated_queries,), slow=True),
     "access": Check("API test as visitor, learner, other tenant", (platform.access,), listed=True),
 }
 
 
 def find(name, root):
     """The check with this name: one of ours, or one of the repository."""
-    shared = {**CHECKS, **AFTER_THE_TESTS, **ON_THE_PLATFORM}
+    shared = {**CHECKS, **WITH_TESTS, **ON_THE_PLATFORM}
     if name in shared:
         return shared[name]
     file = root / ".github" / "checks" / f"{name}.py"

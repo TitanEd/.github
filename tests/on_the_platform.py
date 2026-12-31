@@ -11,7 +11,6 @@ import pathlib
 import pytest
 
 from checks.__main__ import run_check
-from checks.registry import ON_THE_PLATFORM
 
 SAMPLE = pathlib.Path(__file__).resolve().parent.parent / "platform" / "sample"
 MISTAKES = {
@@ -29,7 +28,7 @@ MISTAKES = {
 }
 
 
-@pytest.mark.parametrize("name", ON_THE_PLATFORM)
+@pytest.mark.parametrize("name", MISTAKES)
 def test_the_mistakes_of_the_sample(name):
     result = run_check(name, SAMPLE)
     if result.error:

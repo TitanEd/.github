@@ -1,5 +1,5 @@
 """
-A pytest plugin for tests of our packages on the real platform.
+A pytest plugin for the tests of our packages.
 
 * A test cannot reach the network: a call to an outside service fails at once instead of waiting.
 * A test that takes longer than CHECKS_SECONDS_PER_TEST is stopped.
@@ -102,7 +102,7 @@ class QueryWatch:
         frames = []
         while frame is not None:
             name = frame.f_code.co_filename
-            if name.startswith(PACKAGE) and not _is_test(name):
+            if name.startswith(PACKAGE) and "/site-packages/" not in name and not _is_test(name):
                 frames.append(frame)
             frame = frame.f_back
         return frames
@@ -157,8 +157,18 @@ def pytest_runtest_protocol(item):
         signal.signal(signal.SIGALRM, before)
 
 
+def _uses_django():
+    try:
+        from django.conf import settings
+    except ImportError:
+        return False
+    return settings.configured
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item):
+    if not _uses_django():
+        return (yield)
     from django.db import connection
 
     watch = QueryWatch()
@@ -196,7 +206,7 @@ def _failure(report):
     entries = getattr(getattr(report.longrepr, "reprtraceback", None), "reprentries", [])
     for entry in entries:
         place = getattr(entry, "reprfileloc", None)
-        if place and str(place.path).endswith(file):
+        if place and (str(place.path).endswith(file) or file.endswith(f"/{place.path}")):
             line = place.lineno
     crash = getattr(report.longrepr, "reprcrash", None)
     said = crash.message if crash else _errors_in(str(report.longrepr))

@@ -32,25 +32,25 @@ class FakePlatform:
         self.scripts = {}
         self.addresses = {"lms": [], "cms": []}
         self.asked = []
-        monkeypatch.setattr(platform, "_bring", self._bring)
-        monkeypatch.setattr(platform, "_place", lambda repo: "/mnt/shop")
-        monkeypatch.setattr(platform, "_missing", lambda repo: list(repo.settings.of("platform", "needs", {})))
+        monkeypatch.setattr(platform, "bring", self._bring)
+        monkeypatch.setattr(platform, "place", lambda repo: "/mnt/shop")
+        monkeypatch.setattr(platform, "missing", lambda repo: list(repo.settings.of("platform", "needs", {})))
         monkeypatch.setattr(platform, "_script", lambda repo, service, name: self.scripts[service])
         monkeypatch.setattr(platform, "_answers", lambda repo, service, folder: self.addresses[service])
-        monkeypatch.setattr(platform, "_pytest", self._pytest)
-        monkeypatch.setattr(platform, "_exec", self._exec)
+        monkeypatch.setattr(platform, "run_pytest", self.run_pytest)
+        monkeypatch.setattr(platform, "inside", self._inside)
 
     def _bring(self, repo):
         self.at = repo.root.name
 
-    def _pytest(self, service, out, tests, root, *options, env=None):
+    def run_pytest(self, service, out, tests, root, *options, env=None):
         self.asked.append((self.at, service, [test.removeprefix("/mnt/shop/") for test in tests]))
         return ""
 
-    def _exec(self, service, *command, **_options):
+    def _inside(self, service, *command, **_options):
         text = " ".join(command)
-        if "tests.json" in text and command[0] == "cat":
-            wanted = self.asked[-1][2]
+        if "tests.json" in text:
+            wanted = self.asked[-1][2] if self.asked else []
             failed = [
                 {"test": name, "file": name.split("::")[0], "line": 3, "message": message}
                 for name, message in self.failing[self.at].items()
@@ -104,14 +104,14 @@ def test_a_test_that_fails_only_once_does_not_reject(versions, fake, capsys, mon
     versions.before(shop__tests__test_a_dot_py="old = 1\n")
     versions.after(shop__tests__test_a_dot_py="new = 1\n")
     answers = [{"shop/tests/test_a.py::test_x": "wrong"}, {}, {}]
-    ask = fake._pytest
+    ask = fake.run_pytest
 
     def sometimes(*arguments, **options):
         fake.failing = {"head": answers[0], "base": {}}
         answers.append(answers.pop(0))
         return ask(*arguments, **options)
 
-    monkeypatch.setattr(platform, "_pytest", sometimes)
+    monkeypatch.setattr(platform, "run_pytest", sometimes)
     assert not _run("tests", versions).new
     assert "failed once and passed" in capsys.readouterr().out
 

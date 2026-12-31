@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import report
 from .core import Changes, CheckError, Repo, Result, Settings, compare
-from .registry import AFTER_THE_TESTS, CHECKS, ON_THE_PLATFORM, find
+from .registry import CHECKS, ON_THE_PLATFORM, WITH_TESTS, find
 
 
 def run_check(name, head, base=None, commits=None):
@@ -78,8 +78,8 @@ def _in_commits(head, settings, commits, known):
 
 def _names():
     return (
-        f"names of checks, or 'every' for {', '.join(CHECKS)}. After a test run also {', '.join(AFTER_THE_TESTS)}, with "
-        f"a running Open edX (platform/start.sh) also {', '.join(ON_THE_PLATFORM)}."
+        f"names of checks, or 'every' for {', '.join(CHECKS)}. By name only: {', '.join(WITH_TESTS)}, and with a "
+        f"running Open edX (platform/start.sh) {', '.join(ON_THE_PLATFORM)}."
     )
 
 

@@ -113,6 +113,21 @@ def test_own_check_of_a_repository(versions):
     assert [found.file for found in result.new] == ["new.txt"]
 
 
+def test_slow_check_of_a_repository_looks_for_what_it_found_only(versions, capsys):
+    own = (
+        'from checks.core import Problem\nTITLE = "Slow"\nSLOW = True\n\n\n'
+        "def check(repo, suspects=None):\n"
+        "    print('looked for', sorted(found.key for found in suspects or ()))\n"
+        '    return [Problem(path, 1, "ours", "no", key=path) for path in repo.files("*.txt")]\n'
+    )
+    versions.before(_dot_github__checks__ours_dot_py=own, old_dot_txt="old")
+    versions.after(new_dot_txt="new")
+    result = run_check("ours", versions.head, versions.base)
+    assert [found.file for found in result.new] == ["new.txt"]
+    assert [found.file for found in result.old] == ["old.txt"]
+    assert "looked for ['new.txt', 'old.txt']" in capsys.readouterr().out
+
+
 def test_unknown_check(versions):
     versions.before(app_dot_py="")
     assert "no check 'nothing'" in run_check("nothing", versions.head).error

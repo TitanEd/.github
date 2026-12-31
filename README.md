@@ -168,6 +168,9 @@ def check(repo):
 With `OF_CHANGES = True` the function is `check(repo, changes)`: it looks at the pull request itself (its new lines and
 its changed and deleted files), and everything it finds is new.
 
+With `SLOW = True` it is `check(repo, suspects)`. It runs on the version before only when it has found something, and
+then `suspects` holds those problems: it needs to look for nothing else.
+
 `.github/checks/rules.yml` holds more [Semgrep](https://semgrep.dev/docs/writing-rules/overview) rules for `security`.
 
 ## Use it in a workflow

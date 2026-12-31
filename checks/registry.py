@@ -98,5 +98,6 @@ def find(name, root):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True  # no __pycache__ among the files of the repository
     spec.loader.exec_module(module)
-    about = {name.lower(): getattr(module, name) for name in ("LOCAL", "OF_CHANGES") if hasattr(module, name)}
+    known = ("LOCAL", "OF_CHANGES", "SLOW")
+    about = {name.lower(): getattr(module, name) for name in known if hasattr(module, name)}
     return Check(module.TITLE, (module.check,), **{"local": False, **about})

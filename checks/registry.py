@@ -49,7 +49,9 @@ CHECKS = {
     "syntax": Check("Syntax of every file", (syntax.syntax,)),
     "secrets": Check("Passwords and keys in code", (secrets,)),
     "lint": Check("Lint and format", (python.lint, python.formatting, web.lint_scripts, web.lint_styles, html.html)),
-    "libraries": Check("Known holes in libraries", (libraries.libraries, libraries.versions)),
+    "libraries": Check(
+        "Known holes in libraries", (libraries.libraries, libraries.copied, libraries.versions), local=False
+    ),
     "names": Check("Undefined libraries and names", (python.names, web.unknown_names)),
     "security": Check("Unsafe code", (security.security,)),
     "templates": Check("Unsafe values in templates", (templates.template_safety,)),

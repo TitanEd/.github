@@ -16,6 +16,16 @@ class GitHubError(Exception):
         self.code = code
 
 
+class _WithoutToken(urllib.request.HTTPRedirectHandler):
+    """GitHub keeps the results of a run with somebody else and leads there. That place must not get the token."""
+
+    def redirect_request(self, *arguments):
+        request = super().redirect_request(*arguments)
+        if request is not None:
+            request.remove_header("Authorization")
+        return request
+
+
 class GitHub:
     """One repository on GitHub."""
 
@@ -23,6 +33,7 @@ class GitHub:
         self.repository = repository
         self.api = api
         self.token = token
+        self.opener = urllib.request.build_opener(_WithoutToken)
 
     def _open(self, method, address, data=None):
         request = urllib.request.Request(
@@ -36,7 +47,7 @@ class GitHub:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=60) as answer:
+            with self.opener.open(request, timeout=60) as answer:
                 return answer.read()
         except urllib.error.HTTPError as error:
             raise GitHubError(error.code, error.read().decode(errors="replace")[:500]) from error

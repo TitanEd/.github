@@ -109,7 +109,7 @@ settings:          # options of single checks
 | `names` | `globals` |
 | `links` | `elsewhere` |
 | `texts` | `skip` |
-| `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`); `messages`: the same for React apps (`folders`, which may be in another `repository`) |
+| `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`), with `domain: djangojs` the texts of scripts; `messages`: the same for React apps (`folders`). The folders may be in another `repository`: `$NAME/locale`, where the variable `NAME` holds its place |
 | `pictures` | `limit_kb` |
 | `tests` | `cms`: test files that need Studio, all others run in the LMS; `here`: the folder of tests that need no Open edX (the variable `TESTS_HOME` names the environment with what they need); `only`: the test files |
 | `coverage` | `of`: the packages whose lines count; `least`: how many percent of the new lines, 90 when it is not given |

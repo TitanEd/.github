@@ -81,7 +81,7 @@ jobs:
         run: |
           ruff check --config tools/ruff.toml --exclude platform/sample checks robot tests platform
           ruff check --config tools/ruff.toml --select E,F,W,I,B,PL,D100,D101 --ignore E501,PLR2004,PLC0415,B905 \
-            --per-file-ignores platform/settings/test.py:F403 --exclude platform/sample checks robot tests platform
+            --per-file-ignores "platform/settings/*.py:F403" --exclude platform/sample checks robot tests platform
           ruff format --config tools/ruff.toml --check checks robot tests platform
       - name: The workflows and actions
         if: ${{ !cancelled() }}

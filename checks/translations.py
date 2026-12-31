@@ -13,6 +13,7 @@ from babel.messages.extract import extract
 from django.utils.translation.template import templatize
 
 from .core import TOOLS, CheckError, Problem, fits, run
+from .html import plain
 from .syntax import is_mako
 
 LANGUAGES = {"hi": "Hindi", "ar": "Arabic", "es_419": "Spanish"}
@@ -21,6 +22,12 @@ KEYWORDS = {
     **{name: (1, 2) for name in ("ngettext", "ngettext_lazy")},
     **{name: ((1, "c"), 2) for name in ("pgettext", "pgettext_lazy")},
 }
+# gettext("…"), ngettext("…", "…", 2) and pgettext("…", "…") in a script. Babel's own reader of scripts stops without
+# a word at some regular expressions, and misses every text after them.
+IN_SCRIPT = re.compile(
+    r"""\b(?P<name>n|p|np|)gettext\(\s*(?P<one>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
+    r"""(?:\s*,\s*(?P<two>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))?"""
+)
 PERCENT = re.compile(r"%\(\w+\)[sdf]|%[sd](?![\w%])")
 BRACES = re.compile(r"\{\w*\}")
 TAG = re.compile(
@@ -44,22 +51,48 @@ def translations(repo):
 
 
 def _gettext(repo, part):
-    """``part``: the folder of the ``catalogs``, and the files ``only`` / ``skip`` whose texts belong there."""
-    folder = part["catalogs"]
-    files = {name: f"{folder}/{language}/LC_MESSAGES/django.po" for language, name in LANGUAGES.items()}
-    catalogs = {name: read_catalog(repo, file) for name, file in files.items()}
-    for path in repo.files("*.py", "*.html", "*.txt", inside=part.get("only")):
+    """
+    ``part``: the folders of the ``catalogs``, and the files ``only`` / ``skip`` whose texts belong there; with ``domain:
+    djangojs`` the texts of scripts. The folders may be in another ``repository``. A text must be in one of them.
+    """
+    folders = _places(part, "catalogs")
+    domain = part.get("domain", "django")
+    files = {
+        name: [f"{folder}/{language}/LC_MESSAGES/{domain}.po" for folder in folders]
+        for language, name in LANGUAGES.items()
+    }
+    catalogs = {name: [read_catalog(repo, file) for file in one] for name, one in files.items()}
+    kinds, read = (
+        (("*.js", "*.html"), texts_of_script) if domain == "djangojs" else (("*.py", "*.html", "*.txt"), texts_of)
+    )
+    for path in repo.files(*kinds, inside=part.get("only")):
         if fits(path, ["**/tests/**", "test_*.py", *part.get("skip", [])]):
             continue
-        for line, context, text in texts_of(repo.root / path):
-            missing = [name for name in catalogs if not is_translated(catalogs[name].get((context, text)))]
+        for line, context, text in read(repo.root / path):
+            entries = {name: [catalog.get((context, text)) for catalog in one] for name, one in catalogs.items()}
+            missing = [name for name, found in entries.items() if not any(is_translated(entry) for entry in found)]
             if missing:
-                fix = f"Add the translation to {folder}."
+                fix = f"Add the translation to {_where(part, 'catalogs')}."
                 if re.search(r"""\bf["']""", repo.line(path, line)):
                     fix += " The tools that collect the texts do not look inside an f-string: take the text out of it."
                 yield without_translation(path, line, text, missing, fix)
-    for name, catalog in catalogs.items():
-        yield from misfits(files[name], catalog.values(), name)
+    if "repository" not in part:
+        for name, one in catalogs.items():
+            for file, catalog in zip(files[name], one, strict=True):
+                yield from misfits(file, catalog.values(), name)
+
+
+def _places(part, key):
+    """The folders of the setting. $NAME in them stands for a variable that holds the place of another repository."""
+    folders = part[key] if isinstance(part[key], list) else [part[key]]
+    return [os.path.expandvars(folder) for folder in folders]
+
+
+def _where(part, key):
+    """The first of the folders, for people."""
+    first = part[key][0] if isinstance(part[key], list) else part[key]
+    where = re.sub(r"^\$\w+/", "", first)
+    return f"{where} of {part['repository']}, and merge that first" if "repository" in part else where
 
 
 def read_catalog(repo, path):
@@ -90,6 +123,18 @@ def texts_of(path):
             text = texts[0] if isinstance(texts, tuple) else texts
             if text:
                 yield line, context, text
+
+
+def texts_of_script(path):
+    """The same for a script, or for the scripts in a template."""
+    source = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix != ".js":
+        source = plain(source)
+    for match in IN_SCRIPT.finditer(source):
+        texts = [re.sub(r"\\(['\"\\])", r"\1", text[1:-1]) for text in match.group("one", "two") if text]
+        context = texts.pop(0) if match["name"] in {"p", "np"} else None
+        if texts and texts[0]:
+            yield source.count("\n", 0, match.start()) + 1, context, texts[0]
 
 
 def without_translation(path, line, text, languages, fix):
@@ -158,15 +203,11 @@ def _listed(found):
 
 def _messages(repo, part):
     """
-    ``part``: the folders of the JSON files, and the files ``only`` whose texts belong there. The folders may be in
-    another ``repository`` ($NAME stands for a variable that holds its place). A message must be in one of them.
+    ``part``: the ``folders`` of the JSON files, and the files ``only`` whose texts belong there. The folders may be in
+    another ``repository``. A message must be in one of them.
     """
-    where = re.sub(r"^\$\w+/", "", part["folders"][0])
-    if "repository" in part:
-        where += f" of {part['repository']}"
-    folders = [os.path.expandvars(folder) for folder in part["folders"]]
     known = {name: {} for name in LANGUAGES.values()}
-    for folder in folders:
+    for folder in _places(part, "folders"):
         for language, name in LANGUAGES.items():
             known[name] |= read_messages(repo.root / folder, language)
     files = repo.files("*.js", "*.jsx", "*.ts", "*.tsx", inside=part.get("only"))
@@ -176,7 +217,7 @@ def _messages(repo, part):
     for row in found:
         missing = [name for name in known if not known[name].get(row["id"])]
         if missing:
-            fix = f"Add {row['id']} to the files in {where}."
+            fix = f"Add {row['id']} to the files in {_where(part, 'folders')}."
             yield without_translation(row["file"], row["line"], row["text"], missing, fix)
     for name, messages in known.items():
         pairs = [(row, messages[row["id"]]) for row in found if messages.get(row["id"])]

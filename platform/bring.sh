@@ -7,11 +7,11 @@ place=/mnt/${2:-$(basename "$folder")}
 
 files() {
   cd "$folder"
-  if [ "$place" = /mnt/checks ]; then # in a workflow these are no Git repository
-    tar --create --exclude=__pycache__ platform
-  else
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git ls-files -z --cached --others --exclude-standard |
       tar --null --files-from=- --create --ignore-failed-read 2>/dev/null
+  else # downloaded by a workflow
+    tar --create --exclude=__pycache__ --exclude=node_modules .
   fi
 }
 

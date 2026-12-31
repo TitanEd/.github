@@ -20,7 +20,7 @@ from django.contrib.admindocs.views import simplify_regex
 from django.contrib.staticfiles.handlers import StaticFilesHandler
 from django.db import connections, transaction
 from django.http import Http404, HttpResponseNotFound
-from django.test.testcases import LiveServerThread
+from django.test.testcases import LiveServerThread, QuietWSGIRequestHandler
 from freezegun import freeze_time
 from scene import browser, load_scene, path_of
 from xmodule.modulestore.tests.django_utils import TEST_DATA_SPLIT_MODULESTORE, ModuleStoreTestCase
@@ -57,6 +57,14 @@ class OneByOne:
                 answer.close()
 
 
+class Server(LiveServerThread):
+    """Starts on the port at once. Django's own would wait a minute after the server of the other version."""
+
+    def _create_server(self, connections_override=None):
+        address = (self.host, self.port)
+        return self.server_class(address, QuietWSGIRequestHandler, connections_override=connections_override)
+
+
 class Serve(ModuleStoreTestCase):
     """See the module."""
 
@@ -86,13 +94,15 @@ class Serve(ModuleStoreTestCase):
         same = {one.alias: one for one in connections.all()}
         for connection in same.values():
             connection.inc_thread_sharing()
-        server = LiveServerThread("0.0.0.0", OneByOne, connections_override=same, port=settings.PORT)
+        server = Server("0.0.0.0", OneByOne, connections_override=same, port=settings.PORT)
         server.daemon = True
         server.start()
         server.is_ready.wait()
         if server.error:
             raise server.error
-        (OUT / "site.json").write_text(json.dumps(site))
+        # Under another name first: whoever waits for the file never sees half of it.
+        (OUT / "site.new").write_text(json.dumps(site))
+        (OUT / "site.new").rename(OUT / "site.json")
         time.sleep(LONGEST)
 
 

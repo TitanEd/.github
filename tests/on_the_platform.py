@@ -25,7 +25,8 @@ MISTAKES = {
         *["open-to-every-account shop/views.py"] * 2,
         *["open-to-everyone shop/views.py"] * 2,
     ],
-    "pages": ["broken-picture .github/pages.yml", "file-missing .github/pages.yml"],
+    # The broken link is one of the platform's own footer.
+    "pages": [f"{rule} .github/pages.yml" for rule in ("broken-link", "broken-picture", "file-missing")],
 }
 
 

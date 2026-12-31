@@ -2,3 +2,4 @@ server: lms
 every: true
 pages:
   about: /shop/about/
+  courses of the platform: /courses

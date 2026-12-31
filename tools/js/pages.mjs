@@ -14,7 +14,7 @@ const STILL = `*, *::before, *::after { animation: none !important; transition: 
 const FLAGS = [
   '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
   '--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text',
-  '--disable-background-networking', '--disable-component-update', '--remote-debugging-port=0',
+  '--disable-background-networking', '--disable-component-update', '--remote-debugging-pipe',
 ];
 
 const { views, parts, pictures } = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -33,21 +33,24 @@ class Chrome {
     const chrome = new Chrome();
     chrome.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-'));
     chrome.program = spawn(process.env.CHROME ?? 'google-chrome', [...FLAGS, `--user-data-dir=${chrome.folder}`], {
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
     });
-    const address = await new Promise((resolve, reject) => {
-      let said = '';
-      chrome.program.stderr.on('data', (text) => {
-        said += text;
-        const found = said.match(/listening on (ws:\S+)/);
-        if (found) { resolve(found[1]); }
-      });
+    const [, , errors, input, output] = chrome.program.stdio;
+    let said = '';
+    let rest = '';
+    errors.on('data', (text) => { said = (said + text).slice(-500); });
+    input.on('error', () => {}); // Chrome is gone; "exit" below says so
+    output.setEncoding('utf8').on('data', (text) => {
+      const messages = (rest + text).split('\0');
+      rest = messages.pop();
+      messages.forEach((message) => chrome.#receive(JSON.parse(message)));
+    });
+    chrome.input = input;
+    await new Promise((resolve, reject) => {
       chrome.program.on('error', reject);
-      chrome.program.on('exit', () => reject(new Error(`Chrome did not start: ${said.slice(-500)}`)));
+      chrome.program.on('exit', () => reject(new Error(`Chrome did not start: ${said}`)));
+      chrome.send('Browser.getVersion').then(resolve);
     });
-    chrome.socket = new WebSocket(address);
-    await new Promise((resolve, reject) => { chrome.socket.onopen = resolve; chrome.socket.onerror = reject; });
-    chrome.socket.onmessage = ({ data }) => chrome.#receive(JSON.parse(data));
     return chrome;
   }
 
@@ -65,7 +68,7 @@ class Chrome {
     this.#next += 1;
     return new Promise((resolve) => {
       this.#answers.set(id, resolve);
-      this.socket.send(JSON.stringify({ id, method, params, sessionId }));
+      this.input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
       setTimeout(() => resolve({ error: `${method} got no answer` }), LONGEST).unref();
     });
   }

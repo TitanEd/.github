@@ -6,53 +6,29 @@ addresses that are open on purpose.
 """
 
 import dataclasses
-import importlib.util
 import inspect
 import itertools
 import json
 import logging
 import os
 import pathlib
-import sys
 from collections.abc import Iterable, Mapping
 from unittest.mock import patch
 
 from checks_access import LEARNER, OTHER_SITE, OWN, VISITOR
-from checks_common import PACKAGE
 from django.conf import settings
 from django.core.paginator import Page
 from django.db import transaction
 from django.db.models import Model
 from django.http import HttpRequest
 from django.template import TemplateDoesNotExist
-from django.test import Client
 from django.urls.resolvers import RoutePattern
 from django.utils.http import urlencode
-from django.utils.regex_helper import normalize
+from scene import browser, load_scene, path_of
 from xmodule.modulestore.tests.django_utils import TEST_DATA_SPLIT_MODULESTORE, ModuleStoreTestCase
 
-NIL = "00000000-0000-0000-0000-000000000000"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 OUT = pathlib.Path(os.environ.get("CHECKS_OUT", "/tmp/checks/access"))
-FOLDER = PACKAGE / os.environ.get("CHECKS_ACCESS", "tests/access")
-
-
-def _scene():
-    spec = importlib.util.spec_from_file_location("people", FOLDER / "people.py")
-    module = sys.modules["people"] = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.scene()
-
-
-def _client(caller):
-    """A browser on the caller's site, signed in as the caller."""
-    from openedx.core.djangoapps.safe_sessions.middleware import SafeSessionMiddleware
-
-    client = Client(raise_request_exception=False, HTTP_HOST=caller.host)
-    if caller.user is not None:
-        client.force_login(caller.user, backend="django.contrib.auth.backends.ModelBackend")
-        SafeSessionMiddleware.update_with_safe_session_cookie(client.cookies, caller.user.pk)
-    return client
 
 
 def _methods(callback):
@@ -72,36 +48,6 @@ def _data(address, method, scene):
     if hasattr(address["callback"], "cls"):
         return json.dumps(data) if data else "", "application/json"
     return urlencode(data, doseq=True), "application/x-www-form-urlencoded"
-
-
-def _path(patterns, route, scene):
-    """The address with the values of the scene, and the parameters that had none (they get a one)."""
-    path, unknown = "", []
-    for pattern in patterns:
-        if isinstance(pattern, RoutePattern):
-            part = str(pattern)
-            for name, converter in pattern.converters.items():
-                value = scene.value(name, route)
-                if value is None:
-                    unknown.append(name)
-                    value = NIL if "uuid" in type(converter).__name__.lower() else 1
-                part = part.replace(f"<{_written(pattern, name)}>", str(converter.to_url(value)))
-        else:
-            template, names = normalize(pattern.regex.pattern)[0]
-            values = {name: scene.value(name, route) for name in names if not name.startswith("_")}
-            unknown += [name for name, value in values.items() if value is None]
-            values = {name: 1 if value is None else value for name, value in values.items()}
-            part = template % {**dict.fromkeys(names, ""), **values}
-        path += part
-    return "/" + path.lstrip("/"), unknown
-
-
-def _written(pattern, name):
-    for part in str(pattern).split("<")[1:]:
-        inside = part.split(">")[0]
-        if inside.split(":")[-1] == name:
-            return inside
-    return name
 
 
 def _names_an_object(patterns, scene):
@@ -214,11 +160,11 @@ class EveryAddress(ModuleStoreTestCase):
         # Django's own administration has its own door.
         ours = [address for address in addresses() if not address["route"].startswith("admin/")][half::2]
         if ours:
-            scene = _scene()
+            scene = load_scene()
             logging.disable(logging.CRITICAL)
-            clients = {name: _client(caller) for name, caller in scene.callers.items()}
+            clients = {name: browser(caller) for name, caller in scene.callers.items()}
         for address in ours:
-            path, unknown = _path(address["patterns"], address["route"], scene)
+            path, unknown = path_of(address["patterns"], address["route"], scene)
             row = {key: address[key] for key in ("route", "name", "file", "line", "view")}
             row.update(path=path, unknown=unknown, answers={})
             for method in _methods(address["callback"]):

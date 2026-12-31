@@ -97,11 +97,8 @@ def screenshots(repo, changes):
                 rows.append((view["name"], part["title"], share, *pictures))
         rows += [(view["name"], old["title"], "gone", before.folder / old["file"], None) for old in was.values()]
         if rows:
-            names = [title for _, title, *_ in rows]
-            more = f" and {len(names) - 8} more" if len(names) > 8 else ""
-            text = (
-                f"{view['name']}: {len(rows)} of {len(view['parts'])} pictures changed: {', '.join(names[:8])}{more}."
-            )
+            titles = _some([title for _, title, *_ in rows], 8)
+            text = f"{view['name']}: {len(rows)} of {len(view['parts'])} pictures changed: {titles}."
             fix = "Look at the report “pictures” of this run: is every change meant?"
             yield Problem(f".github/{FILE}", _line(repo, view["name"]), "looks-different", text, fix, hint=True)
         different += rows

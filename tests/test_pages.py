@@ -66,6 +66,21 @@ def test_an_old_mistake_does_not_reject(website):
     assert not run_check("pages", website.head, website.head).rejects
 
 
+def test_a_version_before_that_does_not_start(versions):
+    """The first pull request that brings the test pages, or one that repairs them."""
+    pale = PAGE.format(more=MISTAKES["accessibility-color-contrast"])
+    settings = SETTINGS.replace("python3 -m http.server", "python3 server.py")
+    server = "import runpy, sys\nrunpy.run_module('http.server', run_name='__main__')\n"
+    versions.before(index_dot_html=pale, _dot_github__pages_dot_yml=settings)
+    versions.after(server_dot_py=server)
+    for name in ("pages", "screenshots"):
+        result = run_check(name, versions.head, versions.base)
+        assert not result.error and not result.rejects
+        assert [found.rule for found in result.new] == ["nothing-to-compare"]
+        assert bool(result.old) == (name == "pages")
+    assert "did not start" in run_check("pages", versions.base).error
+
+
 def test_the_same_mistake_at_one_more_place_is_new(versions):
     pale, unnamed = MISTAKES["accessibility-color-contrast"], '<input type="text">'
     versions.before(index_dot_html=PAGE.format(more=pale + unnamed), _dot_github__pages_dot_yml=SETTINGS)

@@ -29,6 +29,14 @@ class CheckError(Exception):
     """The check itself could not run (a missing tool, wrong settings). The pull request is not accepted then."""
 
 
+class DoesNotStart(CheckError):
+    """A version of the code whose pages cannot be opened. When it is the one before, there is nothing to compare with."""
+
+    def __init__(self, root, said):
+        super().__init__(said)
+        self.root = root
+
+
 @dataclass(frozen=True)
 class Problem:
     """One problem in one file."""

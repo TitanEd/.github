@@ -141,7 +141,7 @@ The pages of the LMS come from the throwaway Open edX, with the people and objec
 ```yaml
 server: lms
 every: true          # each address of the package that shows a page, once and without a picture
-people: control-hub  # only when they are in another of our packages, which `platform/start.sh` got as well
+people: our-package  # only when they are in another of our packages, which `platform/start.sh` got as well
 pages:
   home: /
   course: "/courses/{course_id}/about"         # {course_id} is a value of scene()
@@ -250,6 +250,21 @@ The checks that need Open edX go into a second job, after `actions/platform` has
 The workflow must be called `pr-checks.yml`: the robot looks for its runs. It names no branch, so it runs wherever a pull
 request goes. The robot needs two more files, `merge-robot.yml` and `signal.yml`; those of this repository are the
 example. GitHub always takes `merge-robot.yml` from the default branch, so a pull request cannot change its own judge.
+
+### Code of another private repository
+
+Some checks need two of our repositories: the pages of a theme show the data of a package. Both may be private, and the
+checks of a pull request from a fork get no password. GitHub has a way without one:
+
+1. In the repository whose code is needed: Settings → Actions → General → Access → "Accessible from repositories in the
+   … organization". Workflows of our other private repositories can then download it. Nobody else can, but whoever sees
+   the log of such a run sees what the checks write about that code.
+2. That repository has a small action, `.github/actions/code`. A step runs it, which makes GitHub download the whole
+   repository, and names the branch: `uses: TitanEd/<repository>/.github/actions/code@<release branch>`. The action puts
+   the place of the code into a variable, for `others` of the step that starts Open edX.
+3. Jobs that wait for this are switched off with `github.event_name == 'switched off'` in their `if`. Remove that part
+   of the condition. A step that names an action GitHub may not download breaks its whole job, so the first step has to
+   be done before.
 
 ## Change a check
 

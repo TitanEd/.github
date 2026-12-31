@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from . import platform
-from .core import CheckError
+from .core import CheckError, DoesNotStart
 
 START = 90  # seconds a program of the repository may need
 START_LMS = 600
@@ -52,7 +52,7 @@ def _program(repo, settings, log):
     with log.open("w") as output:
         program = subprocess.Popen(command, cwd=repo.root, start_new_session=True, stdout=output, stderr=output)
     try:
-        _wait(lambda: status(address), program, START, log)
+        _wait(repo, lambda: status(address), program, START, log)
         yield
     finally:
         with contextlib.suppress(ProcessLookupError):
@@ -73,19 +73,19 @@ def _lms(repo, settings, log):
         program = subprocess.Popen(command, stdout=output, stderr=output)
     read = f"cat {SITE}/site.json 2>/dev/null || true"
     try:
-        said = _wait(lambda: platform.inside("lms", "sh", "-c", read), program, START_LMS, log)
+        said = _wait(repo, lambda: platform.inside("lms", "sh", "-c", read), program, START_LMS, log)
         yield Site(**json.loads(said), missing=tuple(platform.missing(repo)))
     finally:
         platform.inside("lms", "sh", "-c", f"kill $(cat {SITE}/pid) || true")
         program.wait(timeout=60)
 
 
-def _wait(answer, program, seconds, log):
+def _wait(repo, answer, program, seconds, log):
     """Wait until the server answers."""
     end = time.monotonic() + seconds
     while not (said := answer()):
         if program.poll() is not None or time.monotonic() > end:
-            raise CheckError(f"The server of the pages did not start: {log.read_text()[-3000:]}")
+            raise DoesNotStart(repo.root, f"The server of the pages did not start: {log.read_text()[-3000:]}")
         time.sleep(0.3)
     return said
 

@@ -103,7 +103,7 @@ settings:          # options of single checks
 | `tests` | `cms`: test files that need Studio; all others run in the LMS |
 | `repeated-queries` | `skip`: files that may repeat a query, such as commands that run at night |
 | `access` | `folder`: where the two files below are, `tests/access` when it is not given |
-| `platform` | `needs`: our other packages, each with the files that cannot run without it |
+| `platform` | `needs`: the apps of our other packages, each with the files that cannot run without it |
 
 Requirements that Open edX's image lacks go into `.github/platform/requirements.txt`.
 
@@ -113,7 +113,8 @@ Requirements that Open edX's image lacks go into `.github/platform/requirements.
 site and as an administrator of the site. Two files belong to it:
 
 * `tests/access/people.py` has one function, `scene()`. It makes these people and one object for every parameter of the
-  addresses. Every object has the word "Zebra" in its name: a page that shows it on another site gives away data.
+  addresses. Every object has the word "Zebra" in its name: a page that shows it on another site gives away data. When
+  an address looks at the data before it looks at the person, `scene()` also says what to send.
 * `tests/access/open.yml` lists the addresses that are open on purpose, with the reason. An address that is open and not
   on the list rejects the pull request, and so does a line of the list nobody needs any more.
 

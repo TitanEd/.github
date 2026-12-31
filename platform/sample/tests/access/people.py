@@ -15,4 +15,5 @@ def scene():
             OWN: Caller("testserver", people.create_superuser("admin", "admin@example.com")),
         },
         values={"pk": Order.objects.create(title="Zebra").pk},
+        data={"POST /shop/order/<int:pk>/rename/": {"title": "New"}},
     )

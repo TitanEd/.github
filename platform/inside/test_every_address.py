@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import pathlib
+import sys
 from collections.abc import Iterable, Mapping
 from unittest.mock import patch
 
@@ -26,6 +27,7 @@ from django.http import HttpRequest
 from django.template import TemplateDoesNotExist
 from django.test import Client
 from django.urls.resolvers import RoutePattern
+from django.utils.http import urlencode
 from django.utils.regex_helper import normalize
 from xmodule.modulestore.tests.django_utils import TEST_DATA_SPLIT_MODULESTORE, ModuleStoreTestCase
 
@@ -37,7 +39,7 @@ FOLDER = PACKAGE / os.environ.get("CHECKS_ACCESS", "tests/access")
 
 def _scene():
     spec = importlib.util.spec_from_file_location("people", FOLDER / "people.py")
-    module = importlib.util.module_from_spec(spec)
+    module = sys.modules["people"] = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.scene()
 
@@ -62,6 +64,14 @@ def _methods(callback):
     if inspect.isclass(view):
         return [name for name in METHODS if hasattr(view, name.lower())]
     return ["GET", "POST"]
+
+
+def _data(address, method, scene):
+    """What the request sends, and how: an API gets JSON, a page gets a form."""
+    data = scene.data.get(f"{method} /{address['route'].rstrip('$')}", {})
+    if hasattr(address["callback"], "cls"):
+        return json.dumps(data) if data else "", "application/json"
+    return urlencode(data, doseq=True), "application/x-www-form-urlencoded"
 
 
 def _path(patterns, route, scene):
@@ -216,8 +226,9 @@ class EveryAddress(ModuleStoreTestCase):
                 asked = (VISITOR, LEARNER, OTHER_SITE, OWN)
                 if method != "GET" and not _names_an_object(address["patterns"], scene):
                     asked = (VISITOR, LEARNER, OWN)
+                request = method, path, *_data(address, method, scene)
                 row["answers"][method] = {
-                    name: self._ask(clients[name], method, path, scene.mark if name == OTHER_SITE else None)
+                    name: self._ask(clients[name], request, scene.mark if name == OTHER_SITE else None)
                     for name in asked
                     if name in clients
                 }
@@ -226,11 +237,11 @@ class EveryAddress(ModuleStoreTestCase):
         (OUT / f"access-{half}.json").write_text(json.dumps(rows) + "\n")
 
     @staticmethod
-    def _ask(client, method, path, mark):
+    def _ask(client, request, mark):
         """One call. Nothing it changes stays."""
         with transaction.atomic():
-            response = client.generic(method, path, b"", content_type="application/x-www-form-urlencoded")
-            is_open = _is_open(response) if mark is None else _reaches_the_other_site(method, response, mark)
+            response = client.generic(*request)
+            is_open = _is_open(response) if mark is None else _reaches_the_other_site(request[0], response, mark)
             transaction.set_rollback(True)
         error = getattr(response, "exc_info", None)
         why = f"{error[0].__name__}: {error[1]}"[:200] if error and response.status_code == 500 else ""

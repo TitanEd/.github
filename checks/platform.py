@@ -25,7 +25,7 @@ def loads(repo, _suspects=None):
     """Every module loads, and so does what a function imports only when it is called."""
     _bring(repo)
     answers = _in_both(lambda service: _script(repo, service, "loads.py"))
-    _say_left_out(repo)
+    _say_left_out({path for answer in answers.values() for path in answer["left_out"]})
     tried, broken, late = {}, {}, {}
     for service, answer in answers.items():
         print(f"{service.upper()}: {len(answer['loaded'])} modules loaded.")
@@ -246,9 +246,10 @@ def _closed_since(repo, path, listed, seen):
 def _test_files(repo):
     """The test files of each service. The setting "cms" names those that need Studio."""
     for_studio = repo.settings.of("tests", "cms", [])
-    left_out = set(_left_out(repo))
-    files = [path for path in repo.files(*TEST_FILES) if "/management/" not in path and path not in left_out]
-    _say_left_out(repo)
+    files = [path for path in repo.files(*TEST_FILES) if "/management/" not in path]
+    left_out = _left_out(repo).intersection(files)
+    _say_left_out(left_out)
+    files = [path for path in files if path not in left_out]
     return {
         "lms": [path for path in files if not fits(path, for_studio)],
         "cms": [path for path in files if fits(path, for_studio)],
@@ -274,7 +275,8 @@ def _run_tests(repo, by_service, name):
         tests_ = [f"{_place(repo)}/{test}" for test in by_service.get(service, [])]
         if not tests_:
             continue
-        said = _pytest(service, out, tests_, _place(repo), *(["-n", "auto"] if len(tests_) > 20 else []))
+        options = ["-n", "auto"] if len(tests_) > 20 else []
+        said = _pytest(service, out, tests_, _place(repo), *options, env=_needs(repo))
         try:
             answer = json.loads(_exec(service, "cat", f"{out}/tests.json"))
         except CheckError as error:
@@ -368,11 +370,10 @@ def _missing(repo):
 def _left_out(repo):
     """The files whose package is not installed."""
     files = json.loads(_needs(repo)["CHECKS_NEEDS"])
-    return [path for package in _missing(repo) for path in files[package]]
+    return {path for package in _missing(repo) for path in files[package]}
 
 
-def _say_left_out(repo):
-    files = _left_out(repo)
+def _say_left_out(files):
     if files:
         print(f"{len(files)} files are left out: they need another of our packages, which is not here.")
 

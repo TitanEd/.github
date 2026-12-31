@@ -146,7 +146,7 @@ def test_a_reason_on_the_line_allows_a_repeated_query(versions, fake):
     assert not _run("repeated-queries", versions).new
 
 
-def test_a_module_is_broken_when_no_service_can_load_it(versions, fake):
+def test_a_module_is_broken_when_no_service_can_load_it(versions, fake, capsys):
     versions.before(shop__a_dot_py="x = 1\n", _dot_github__checks_dot_yml="checks: {loads: all}\n")
     versions.after(shop__a_dot_py="y = 1\n")
 
@@ -159,11 +159,13 @@ def test_a_module_is_broken_when_no_service_can_load_it(versions, fake):
             "loaded": ["shop/b.py", "shop/c.py"],
             "problems": [fails("shop/a.py"), fails("shop/d.py")],
             "late": [late],
+            "left_out": ["shop/needs_more.py"],
         },
         "cms": {
             "loaded": ["shop/d.py", "shop/c.py"],
             "problems": [fails("shop/a.py"), fails("shop/b.py")],
             "late": [late],
+            "left_out": ["shop/needs_more.py"],
         },
     }
     result = _run("loads", versions)
@@ -171,6 +173,7 @@ def test_a_module_is_broken_when_no_service_can_load_it(versions, fake):
         ("shop/a.py", "module-does-not-load"),
         ("shop/c.py", "import-leads-nowhere"),
     ]
+    assert "1 files are left out" in capsys.readouterr().out
 
 
 def _address(route, **answers):

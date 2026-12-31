@@ -9,7 +9,7 @@ import logging
 import traceback
 
 import django
-from checks_common import SERVICE, give, is_missing, left_out, our_apps, relative, root, sources
+from checks_common import SERVICE, give, left_out, needs_more, our_apps, relative, root, sources
 
 
 def _belongs_here(path, apps):
@@ -63,15 +63,17 @@ def _missing(node, module):
         try:
             found = importlib.import_module(name)
         except Exception as error:  # noqa: BLE001 - whatever stops the import stops the function
-            yield name, f"{name} cannot be imported: {error}"
+            if not needs_more(error):
+                yield f"{name} cannot be imported: {error}"
             return
         if part and part != "*" and not hasattr(found, part):
             try:
                 importlib.import_module(f"{name}.{part}")
-            except ModuleNotFoundError:
-                yield name, f"{name} has no '{part}'."
+            except ModuleNotFoundError as error:
+                if not needs_more(error):
+                    yield f"{name} has no '{part}'."
             except Exception as error:  # noqa: BLE001
-                yield name, f"{name}.{part} cannot be imported: {error}"
+                yield f"{name}.{part} cannot be imported: {error}"
 
 
 def main():
@@ -91,7 +93,7 @@ def main():
                 "message": f"{SERVICE.upper()} does not start: {type(error).__name__}: {error}",
             }
         )
-        give({"problems": problems, "late": [], "loaded": [], "left_out": 0})
+        give({"problems": problems, "late": [], "loaded": [], "left_out": []})
         return
     apps, skipped = our_apps(), left_out()
     loaded, late = [], []
@@ -101,6 +103,9 @@ def main():
         try:
             module = importlib.import_module(name)
         except Exception as error:  # noqa: BLE001
+            if needs_more(error):
+                skipped.add(relative(path))
+                continue
             problems.append(
                 {
                     "file": relative(path),
@@ -112,10 +117,9 @@ def main():
             continue
         loaded.append(relative(path))
         for node in _late_imports(ast.parse(path.read_text(encoding="utf-8"))):
-            for missing, why in _missing(node, module):
-                if not is_missing(missing.split(".")[0]):
-                    late.append({"file": relative(path), "line": node.lineno, "message": why})
-    give({"problems": problems, "late": late, "loaded": loaded, "left_out": len(skipped)})
+            for why in _missing(node, module):
+                late.append({"file": relative(path), "line": node.lineno, "message": why})
+    give({"problems": problems, "late": late, "loaded": loaded, "left_out": sorted(skipped)})
 
 
 if __name__ == "__main__":

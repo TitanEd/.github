@@ -35,6 +35,9 @@ class Scene:
     values: dict = field(default_factory=dict)
     # Parameters that choose a kind of answer and name no object, such as "light" or "dark".
     words: dict = field(default_factory=dict)
+    # What a request sends: "PATCH /orders/<int:pk>/" -> {"title": "New"}. All others are empty. An address that looks
+    # at the data before it looks at the person needs it: "the title is missing" does not say who may change the order.
+    data: dict = field(default_factory=dict)
 
     def value(self, name, route):
         """The value of a parameter; the longest fitting start of the address wins."""

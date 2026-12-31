@@ -18,7 +18,7 @@ docker run --detach --quiet --name checks-mongodb --network checks --cpus 1 --me
   "${CHECKS_MONGODB:-mongo:7.0.28}" >/dev/null
 docker run --detach --quiet --name checks-platform --network checks --user root --entrypoint sleep \
   --cpus "${CHECKS_CPUS:-$(nproc)}" --memory "${CHECKS_MEMORY:-6g}" \
-  --env PACKAGE="/mnt/$(basename "$package")" --env PYTHONPATH=/mnt/checks/platform --env PYTHONDONTWRITEBYTECODE=1 \
+  --env PACKAGE="/mnt/$(basename "$package")" --env PYTHONPATH=/mnt/checks/platform:/mnt/checks/platform/inside --env PYTHONDONTWRITEBYTECODE=1 \
   --env LMS_CFG=/mnt/checks/platform/settings/databases.yml --env CMS_CFG=/mnt/checks/platform/settings/databases.yml \
   --env EDXAPP_TEST_MONGO_HOST=checks-mongodb --env PYTEST_XDIST_AUTO_NUM_WORKERS="${CHECKS_CPUS:-$(nproc)}" \
   "$image" infinity >/dev/null

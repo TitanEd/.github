@@ -1,7 +1,8 @@
 """Pages of the shop."""
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.views.decorators.http import require_POST
 
 from .models import Order
 
@@ -17,6 +18,19 @@ def order(request, pk):
     if not request.user.is_staff:
         return HttpResponseForbidden()
     return JsonResponse({"title": Order.objects.get(pk=pk).title})
+
+
+@login_required
+@require_POST
+def rename(request, pk):
+    """Only for staff. Looks at the data first, so the test has to send a title."""
+    title = request.POST.get("title")
+    if not title:
+        return HttpResponseBadRequest()
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    Order.objects.filter(pk=pk).update(title=title)
+    return JsonResponse({"title": title})
 
 
 def prices(request):

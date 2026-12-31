@@ -23,10 +23,9 @@ jobs:
       group: merge-robot
     permissions:
       actions: read
-      contents: write
+      contents: read
       issues: read
       pull-requests: write
     steps:
       # The merge button does the rest here; in repositories without one the robot merges ("merge: true").
       - uses: TitanEd/.github/actions/robot@main
-        with: {merge: true}

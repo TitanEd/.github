@@ -93,6 +93,54 @@ def access(repo):
     yield from _closed_since(repo, f"{folder}/open.yml", listed, seen)
 
 
+def new_site(repo):
+    """Tutor can set up a new site: every migration runs on an empty MySQL, for the LMS and then for Studio."""
+    bring(repo)
+    known = repo.settings.of("new-site", "known", [])
+    for service in SERVICES:
+        settings = {"DJANGO_SETTINGS_MODULE": f"{service}.envs.tutor.speed"}
+        for stopped in _script(repo, service, "new_site.py", settings):
+            file, line, function = stopped["place"] or ("README.md", 1, "")
+            migration = stopped["migration"]
+            text = f"The migration {migration} stops on a new site: {stopped['error']}" + (
+                function and f" (in {function})"
+            )
+            fix = "Code that runs while a site is set up, such as a signal handler, cannot count on all tables."
+            yield Problem(file, line, "setup-stops", text, fix, key=migration, known=migration in known)
+
+
+def speed(repo):
+    """No page and no API takes long when there is much data, in the database that "new-site" has set up."""
+    bring(repo)
+    folder = repo.settings.of("access", "folder", "tests/access")
+    if not (repo.root / folder / "volume.py").is_file():
+        raise CheckError(f"The package does not say what much data is: {folder}/volume.py is missing.")
+    out = "/tmp/checks/speed"
+    env = {
+        **needs(repo),
+        "CHECKS_ACCESS": folder,
+        "CHECKS_SECONDS_PER_TEST": "3000",
+        "DJANGO_SETTINGS_MODULE": "lms.envs.tutor.speed",
+    }
+    inside("lms", "rm", "-rf", out)
+    said = run_pytest("lms", out, [f"{INSIDE}/test_speed.py"], INSIDE, "--migrations", "--reuse-db", env=env)
+    measured = inside("lms", "sh", "-c", f"cat {out}/speed.json 2>/dev/null || true")
+    if not measured:
+        raise CheckError(f"The addresses could not be measured. Did the check new-site run first?\n{said[-4000:]}")
+    rows = sorted(json.loads(measured), key=lambda row: -row["seconds"])
+    print(f"{len(rows)} addresses, the slowest first:")
+    for row in rows[:20]:
+        print(f"{row['seconds']:7.2f} s {row['queries']:6} queries  /{row['route'].rstrip('$')}")
+    most = {"seconds": repo.settings.of("speed", "seconds", 3), "queries": repo.settings.of("speed", "queries", 200)}
+    known = repo.settings.of("speed", "known", [])
+    for row in rows:
+        if any(row[what] > most[what] for what in most):
+            address = f"/{row['route'].rstrip('$')}"
+            text = f"GET {address} takes {row['seconds']:.1f} seconds and {row['queries']} queries when there is much data."
+            fix = "Read only what the page shows, in pages, and with one query for all rows."
+            yield Problem(row["file"], row["line"], "slow-address", text, fix, key=address, known=address in known)
+
+
 # Who got in -> the section of the list for such addresses, the rule, what is wrong, how to correct it.
 DOORS = {
     "visitor": (
@@ -195,7 +243,7 @@ def run_pytest(service, out, tests_, root, *options, env=None):
 
 
 def pytest_command(service, out, tests_, root, *options, env=None):
-    """The command for that."""
+    """The command for that. The tables are made from the models; only with the option "--migrations" by them."""
     values = {"CHECKS_OUT": out, **(env or {})}
     settings = values.get("DJANGO_SETTINGS_MODULE", f"{service}.envs.tutor.test")
     command = ["python", "-W", "ignore", "-m", "pytest", *tests_, f"--ds={settings}", "--nomigrations"]
@@ -209,9 +257,10 @@ def _in_both(function):
         return dict(zip(SERVICES, pool.map(function, SERVICES), strict=True))
 
 
-def _script(repo, service, name):
+def _script(repo, service, name, env=None):
     """Run one of the scripts in ``platform/inside`` and give its answer."""
-    said = inside(service, "python", "-W", "ignore", f"{INSIDE}/{name}", env=needs(repo), ok=(0, 1))
+    env = {**needs(repo), **(env or {})}
+    said = inside(service, "python", "-W", "ignore", f"{INSIDE}/{name}", env=env, ok=(0, 1))
     if MARK not in said:
         raise CheckError(f"{name} stopped in {service.upper()}:\n{said[-3000:]}")
     return json.loads(said.rpartition(MARK)[2])

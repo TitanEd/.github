@@ -33,6 +33,7 @@ CASES = [
     ("lint", "a.css", "a { colr: red; }", "property-no-unknown", "a { color: red; }"),
     ("lint", "a.html", '<a href="b" href="c">a</a>', "duplicate-attribute", '<a href="${a}" ${b} ${c}>a</a>'),
     ("lint", "a.html", '<img src="a.png">', "picture-without-text", '<img src="a.png" alt="">'),
+    ("lint", "a.sh", "#!/bin/bash\nrm $1\n", "SC2086", '#!/bin/bash\nrm "$1"\n'),
     ("names", "a.py", "print(missing)\n", "F821", "here = 1\nprint(here)\n"),
     ("names", "a.py", '"{a} {b}".format(a=1)\n', "F524", '"{a}".format(a=1)\n'),
     ("names", "a.js", "missing(1);", "no-undef", "document.write(1);"),

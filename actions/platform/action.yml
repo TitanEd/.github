@@ -10,6 +10,9 @@ inputs:
   others:
     description: The folders of our other packages this one works with, one per line.
     default: ''
+  mysql:
+    description: The image of MySQL, such as mysql:8.4.11, for the check "speed".
+    default: ''
 
 runs:
   using: composite
@@ -19,6 +22,7 @@ runs:
       env:
         IMAGE: ${{ inputs.image }}
         OTHERS: ${{ inputs.others }}
+        CHECKS_MYSQL: ${{ inputs.mysql }}
       run: |
         mapfile -t others < <(grep -v '^[[:space:]]*$' <<< "$OTHERS" || true)
         docker pull --quiet "$IMAGE"

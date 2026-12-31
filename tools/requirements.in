@@ -1,4 +1,4 @@
-# Python tools of the checks. After a change: uv pip compile --generate-hashes --python-version 3.12 -o tools/requirements.txt tools/requirements.in
+# Python tools of the checks. After a change: uv pip compile --generate-hashes --python-version 3.12 --exclude-newer "14 days" -o tools/requirements.txt tools/requirements.in
 babel
 django<6
 jinja2
@@ -9,3 +9,4 @@ polib
 pyyaml
 ruff
 semgrep
+shellcheck-py

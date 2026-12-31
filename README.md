@@ -24,7 +24,7 @@ Only an administrator merges changes to `.github/`, because the checks themselve
 | --- | --- |
 | `syntax` | Files that cannot be loaded: Python, scripts, styles, templates, JSON, YAML, TOML, SVG, shell |
 | `secrets` | Passwords and keys, also in the earlier commits of the pull request |
-| `lint` | Likely bugs and bad habits in Python, scripts, styles and HTML, and code that is not in the common format |
+| `lint` | Likely bugs and bad habits in Python, scripts, styles, HTML and shell, and code that is not in the common format |
 | `libraries` | Libraries with known security holes, and requirements without a fixed version |
 | `names` | Names and imports that do not exist |
 | `security` | Code attackers could use |
@@ -61,6 +61,13 @@ These need the throwaway Open edX. There is nothing in its database:
 | `migrations` | Changes of a model without a migration, and migrations that clash |
 | `access` | Addresses a visitor, a learner or an administrator of another site can call but should not |
 
+Two more need a MySQL as well. They take too long for every pull request, so a workflow runs them once a week:
+
+| Name | What it finds |
+| --- | --- |
+| `new-site` | Migrations that stop when a new site is set up, on an empty database |
+| `speed` | Pages and APIs that take long when there is much data |
+
 A repository runs those it needs, and can add its own (below).
 
 ## Run them before you push
@@ -77,7 +84,7 @@ For the checks that need Open edX, start it first (Docker, 6 GB of memory). `CHE
 ```bash
 platform/start.sh overhangio/openedx:22.0.2 ../my-repository
 ./local.sh ../my-repository main tests repeated-queries access
-docker rm --force --volumes checks-platform checks-mongodb
+docker rm --force --volumes checks-platform checks-mongodb checks-mysql
 ```
 
 ## Settings of a repository
@@ -102,7 +109,7 @@ settings:          # options of single checks
 
 | Check | Options |
 | --- | --- |
-| every check that uses Ruff or ESLint | `ignore`: rules that are left out |
+| every check that uses Ruff, ESLint or ShellCheck | `ignore`: rules that are left out |
 | `syntax` | `jinja`: files a program fills in before they are used |
 | `lint` | `docstrings: false` when functions need no description; `styles`: more rules of Stylelint |
 | `format` | `line_length`, `only`: the files it looks at |
@@ -172,6 +179,21 @@ other sites:   # administrators of other sites
 to correct:    # known problems; the list must only get shorter
   "/shop/report/": POST         # does not ask who wants it
 ```
+
+### A new site, and how long a page takes with much data
+
+`new-site` runs every migration of the platform and of the package on an empty MySQL, for the LMS and then for Studio.
+Afterwards `speed` fills this database: `tests/access/volume.py` has one function, `fill(scene)`, that writes thousands
+of copies of the objects in `people.py`. It opens every page and API as an administrator and as a learner, with empty
+caches, and names those that take more than 3 seconds or 200 queries. The settings in `checks.yml`:
+
+```yaml
+new-site: {known: [shop.0004_fill_prices]}                    # known problems; both lists must only get shorter
+speed: {seconds: 3, queries: 200, known: ["/shop/report/"]}
+```
+
+Both take about half an hour together, so a workflow with `on: schedule` runs them once a week. On your own computer,
+start Open edX with a MySQL first: `CHECKS_MYSQL=mysql:8.4.11 platform/start.sh …`.
 
 Libraries that are copied into a repository are listed in `.github/bundled-libraries.yml`, so that `libraries` knows
 their versions:

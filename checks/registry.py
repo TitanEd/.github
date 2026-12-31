@@ -18,6 +18,7 @@ from . import (
     python,
     queries,
     security,
+    shell,
     syntax,
     templates,
     texts,
@@ -57,7 +58,10 @@ class Check:
 CHECKS = {
     "syntax": Check("Syntax of every file", (syntax.syntax,)),
     "secrets": Check("Passwords and keys in code", (secrets,)),
-    "lint": Check("Lint and format", (python.lint, python.formatting, web.lint_scripts, web.lint_styles, html.html)),
+    "lint": Check(
+        "Lint and format",
+        (python.lint, python.formatting, web.lint_scripts, web.lint_styles, html.html, shell.lint_shell),
+    ),
     "libraries": Check(
         "Known holes in libraries", (libraries.libraries, libraries.copied, libraries.versions), local=False
     ),
@@ -89,6 +93,9 @@ ON_THE_PLATFORM = {
     "loads": Check("LMS and Studio start, and every module loads", (platform.loads,), slow=True),
     "migrations": Check("Database changes have a migration", (platform.migrations,), slow=True),
     "access": Check("API test as visitor, learner, other tenant", (platform.access,), listed=True),
+    # These two need a MySQL as well. They take long: a weekly run is enough.
+    "new-site": Check("A new site can be set up", (platform.new_site,), listed=True),
+    "speed": Check("Every page with much data", (platform.speed,), listed=True),
 }
 
 

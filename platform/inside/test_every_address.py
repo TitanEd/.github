@@ -13,15 +13,14 @@ import logging
 import os
 import pathlib
 from collections.abc import Iterable, Mapping
-from unittest.mock import patch
 
+import stand_ins
 from checks_access import LEARNER, OTHER_SITE, OWN, VISITOR
 from django.conf import settings
 from django.core.paginator import Page
 from django.db import transaction
 from django.db.models import Model
 from django.http import HttpRequest
-from django.template import TemplateDoesNotExist
 from django.urls.resolvers import RoutePattern
 from django.utils.http import urlencode
 from scene import browser, load_scene, path_of
@@ -77,19 +76,6 @@ def _reaches_the_other_site(method, response, mark):
     return mark.encode() in body
 
 
-def _without_missing_templates(render, context_at):
-    """The theme holds many of the pages and may not be here. Such a page shows everything its view gives to it."""
-
-    def rendered(template_name, *args, **kwargs):
-        try:
-            return render(template_name, *args, **kwargs)
-        except TemplateDoesNotExist:
-            context = kwargs.get(context_at) or (args[0] if args else None)
-            return "\n".join(_texts(context or {}))
-
-    return rendered
-
-
 def _texts(value, depth=0):
     """Everything a page could show of a value."""
     if depth > 5 or value is None or isinstance(value, HttpRequest) or callable(value):
@@ -128,24 +114,8 @@ class EveryAddress(ModuleStoreTestCase):
         super().setUp()
         logging.disable(logging.WARNING)
         self.addCleanup(logging.disable, logging.NOTSET)
-        from common.djangoapps.edxmako import shortcuts
-        from django.template import loader
-
-        for name, new in (
-            # A refusal of the REST framework rolls back the request's transaction. Here that would be the test's own.
-            ("rest_framework.views.set_rollback", lambda: None),
-            (
-                "common.djangoapps.edxmako.shortcuts.render_to_string",
-                _without_missing_templates(shortcuts.render_to_string, "dictionary"),
-            ),
-            (
-                "django.template.loader.render_to_string",
-                _without_missing_templates(loader.render_to_string, "context"),
-            ),
-        ):
-            patcher = patch(name, new)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        # A page that is not here shows everything it could show.
+        stand_ins.start(self, lambda values: "\n".join(_texts(values)))
 
     def test_first_half(self):
         self._collect(0)

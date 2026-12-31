@@ -32,6 +32,7 @@ trap 'git -C "$repository" worktree remove --force "$before" 2>/dev/null || true
 git -C "$repository" worktree add --quiet --force --detach "$before" "$(git -C "$repository" merge-base HEAD FETCH_HEAD)"
 
 echo "Only committed changes are checked."
+docker exec checks-platform sh -c 'rm -f /mnt/*.version' 2>/dev/null || true  # it may have an older commit
 cd "$here"
 PLATFORM="$tools/platform" PATH="$tools/python/bin:$PATH" nice python -m checks "${@:-every}" \
   --head "$repository" --base "$before"

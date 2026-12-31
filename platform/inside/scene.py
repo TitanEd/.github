@@ -14,13 +14,19 @@ NIL = "00000000-0000-0000-0000-000000000000"
 FOLDER = PACKAGE / os.environ.get("CHECKS_ACCESS", "tests/access")
 
 
+def load(name):
+    """One of the files that say who calls the addresses, as a module."""
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load_scene():
     """Make the people and objects of the package."""
-    spec = importlib.util.spec_from_file_location("people", FOLDER / "people.py")
-    module = sys.modules["people"] = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    people = load("people")
     random.seed(1)  # the same names every time
-    return module.scene()
+    return people.scene()
 
 
 def browser(caller):

@@ -3,11 +3,15 @@ updates:
   - package-ecosystem: github-actions
     directories: ["/", "/actions/*"]
     schedule: {interval: monthly}
+    # A version somebody has tampered with is mostly found within days.
+    cooldown: {default-days: 14}
   - package-ecosystem: npm
     directory: /tools
     schedule: {interval: monthly}
+    cooldown: {default-days: 14}
     groups: {tools: {patterns: ["*"]}}
   - package-ecosystem: pip
     directory: /tools
     schedule: {interval: monthly}
+    cooldown: {default-days: 14}
     groups: {tools: {patterns: ["*"]}}

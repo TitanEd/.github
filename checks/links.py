@@ -23,6 +23,7 @@ INCLUDED = re.compile(
 )
 STYLE_FILE = re.compile(r"url\(\s*(['\"]?)(?P<file>[^)'\"]+)\1\s*\)")
 FIX = "Correct the name, or add the file."
+FROM_DJANGO = ("admin/**", "registration/**", "rest_framework/**")
 
 
 def links(repo):
@@ -66,7 +67,7 @@ class _Known:
 
     def __init__(self, repo):
         self.ours = set(repo.files(everything=True))
-        self.elsewhere = repo.settings.of("links", "elsewhere", [])
+        self.elsewhere = [*FROM_DJANGO, *repo.settings.of("links", "elsewhere", [])]
         self.platform = platform_files()
 
     @functools.cached_property

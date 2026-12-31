@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import (
+    changed,
     clean,
     html,
     libraries,
@@ -17,6 +18,7 @@ from . import (
     syntax,
     templates,
     texts,
+    translations,
     web,
 )
 from .core import CheckError
@@ -35,6 +37,9 @@ class Check:
     those problems as a second argument. ``again`` takes what is new and gives back what shows a second time.
 
     ``listed`` checks never look at it: the repository has a list of what is allowed and of the known problems.
+
+    ``of_changes`` checks are about the change itself: their functions take the ``Changes`` as a second argument, and
+    everything they find is new.
     """
 
     title: str
@@ -43,6 +48,7 @@ class Check:
     slow: bool = False
     again: Callable | None = None
     listed: bool = False
+    of_changes: bool = False
 
 
 CHECKS = {
@@ -58,10 +64,14 @@ CHECKS = {
     "clean": Check("Copied or too complex code", (clean.size, clean.copies), local=False),
     "queries": Check("Slow queries", (queries.queries, templates.template_queries)),
     "texts": Check("Text without translation", (texts.texts,)),
+    "translations": Check("New text translated", (translations.translations,), local=False),
     "links": Check("Links, files and pictures that do not exist", (links.links,), local=False),
     "outside-links": Check("Links to other websites", (links.outside_links,)),
     "pictures": Check("Broken and big pictures", (pictures.pictures,)),
+    "old-migrations": Check("Migrations in use stay as they are", (changed.old_migrations,), of_changes=True),
 }
+# Reads what the tests of the repository have just written.
+AFTER_THE_TESTS = {"coverage": Check("New code is tested", (changed.tested,), of_changes=True)}
 # These need a running Open edX (platform/start.sh).
 ON_THE_PLATFORM = {
     "loads": Check("LMS and Studio start, and every module loads", (platform.loads,), slow=True),
@@ -74,12 +84,14 @@ ON_THE_PLATFORM = {
 
 def find(name, root):
     """The check with this name: one of ours, or one of the repository."""
-    if name in CHECKS or name in ON_THE_PLATFORM:
-        return CHECKS.get(name) or ON_THE_PLATFORM[name]
+    shared = {**CHECKS, **AFTER_THE_TESTS, **ON_THE_PLATFORM}
+    if name in shared:
+        return shared[name]
     file = root / ".github" / "checks" / f"{name}.py"
     if not file.is_file():
         raise CheckError(f"There is no check '{name}'.")
     spec = importlib.util.spec_from_file_location(f"own_check_{name.replace('-', '_')}", file)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return Check(module.TITLE, (module.check,), local=getattr(module, "LOCAL", False))
+    about = {name.lower(): getattr(module, name) for name in ("LOCAL", "OF_CHANGES") if hasattr(module, name)}
+    return Check(module.TITLE, (module.check,), **{"local": False, **about})

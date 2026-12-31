@@ -22,6 +22,10 @@ FIXES = {
 }
 
 
+# The scripts of a React app: they have no jQuery, and FormData, for one, has an append() of its own.
+MODULE = re.compile(r"^(?:import\b.*['\"]|export\b)", re.MULTILINE)
+
+
 def template_safety(repo):
     """The rules Open edX uses for its own templates (scripts/xsslint of the platform)."""
     linters = _linters()
@@ -29,11 +33,12 @@ def template_safety(repo):
         if ".min." in path:
             continue
         full = repo.root / path
+        is_module = path.endswith(".js") and MODULE.search(repo.read(path))
         for linter in linters:
             for found in linter.process_file(str(full.parent), full.name).violations:
-                if found.is_disabled:
-                    continue
                 rule, line = found.rule.rule_id, getattr(found, "start_line", 1) or 1
+                if found.is_disabled or (is_module and rule.startswith("javascript-jquery-")):
+                    continue
                 yield Problem(
                     path, line, rule, _reason(rule), FIXES.get(rule, "Clean the value."), key=repo.line(path, line)
                 )

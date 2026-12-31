@@ -162,17 +162,21 @@ class Repo:
 
 
 class Changes:
-    """What the pull request changes: the lines it adds, and the files it changes or renames."""
+    """What the pull request changes: the lines it adds, and the files it changes, renames or deletes."""
 
-    def __init__(self, head=None, base=None):
+    def __init__(self, head=None, base=None, settings=None):
         self.added = defaultdict(set)
         self.files = {}  # name with the pull request -> name before it (None for a new file)
+        self.deleted = set()
+        self.before = Repo(base, settings) if base else None  # the version before the pull request
         if not base:
             return
         versions = [self._commit(base), self._commit(head)]
         for row in run(["git", "diff", "--name-status", "-M", *versions], cwd=head).splitlines():
             kind, *paths = row.split("\t")
-            if kind != "D":
+            if kind == "D":
+                self.deleted.add(paths[0])
+            else:
                 self.files[paths[-1]] = None if kind == "A" else paths[0]
         self._read(run(["git", "diff", "--no-color", "--no-ext-diff", "-M", "-U0", *versions], cwd=head))
 

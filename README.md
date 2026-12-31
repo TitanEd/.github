@@ -32,9 +32,12 @@ Only an administrator merges changes to `.github/`, because the checks themselve
 | `clean` | Copied blocks of ten or more lines, and functions that are too long or too branched |
 | `queries` | Database queries that grow with the data |
 | `texts` | Text people read that cannot be translated |
+| `translations` | Texts without a Hindi, Arabic or Spanish translation, and translations that do not fit their text |
 | `links` | Files, pictures and templates a page names but that do not exist |
 | `outside-links` | Links to other websites that lead nowhere |
 | `pictures` | Pictures that cannot be opened or are bigger than 300 KB |
+| `old-migrations` | Changed or deleted migrations that servers have run already |
+| `coverage` | New lines no test runs; it reads the report of the tests before it |
 
 These need a running Open edX. They start a throwaway one, with nothing in its database:
 
@@ -94,6 +97,8 @@ settings:          # options of single checks
 | `names` | `globals` |
 | `links` | `elsewhere` |
 | `texts` | `skip` |
+| `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`); `messages`: the same for React apps (`folders`) |
+| `coverage` | `report`: the JSON report of coverage.py; `least`: how many percent of the new lines, 90 when it is not given |
 | `pictures` | `limit_kb` |
 | `tests` | `cms`: test files that need Studio; all others run in the LMS |
 | `repeated-queries` | `skip`: files that may repeat a query, such as commands that run at night |
@@ -152,6 +157,9 @@ def check(repo):
             if "₹" in line:
                 yield Problem(path, number, "price", "A currency sign.", "Use currency.py.", key=line.strip())
 ```
+
+With `OF_CHANGES = True` the function is `check(repo, changes)`: it looks at the pull request itself (its new lines and
+its changed and deleted files), and everything it finds is new.
 
 `.github/checks/rules.yml` holds more [Semgrep](https://semgrep.dev/docs/writing-rules/overview) rules for `security`.
 

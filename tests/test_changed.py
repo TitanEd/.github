@@ -92,7 +92,9 @@ def test_a_translation_with_another_placeholder(versions):
         ("<b>Go</b>", "Ve", "tags"),
         ("Go", "Ve https://example.com/x", "example.com"),
         ("Read https://example.com/x", "Lea https://example.com/x", ""),
-        ("Name: ", "Nombre:", "spaces"),
+        ("Such as https://example.com/x, or", "مثل https://example.com/x، أو", ""),
+        ("Name: ", "Nombre:", "space at its end"),
+        ("Name", "Nombre ", ""),
         ("100% sure", "100% seguro", ""),
     ],
 )

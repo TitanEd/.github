@@ -28,6 +28,7 @@ TAG = re.compile(
     r"|td|th|thead|tr|u|ul)\b[^>]*>",
     re.IGNORECASE,
 )
+END_OF_SENTENCE = ".,;:!?…،؛؟।\u200e\u200f"
 FOREIGN = re.compile(r"""https?://[^\s"'<>)]+|javascript:|<script\b|\bon[a-z]+\s*=""", re.IGNORECASE)
 
 
@@ -104,7 +105,7 @@ def shorten(text):
 
 
 def misfits(path, entries, language):
-    """Translations with other placeholders, tags, links or spaces than their text."""
+    """Translations with other placeholders, tags or links than their text, or without its space at an end."""
     for entry in entries:
         if entry.msgid_plural:
             pairs = [(entry.msgid_plural, form) for form in entry.msgstr_plural.values()]
@@ -130,18 +131,22 @@ def misfit(text, translation, plural=False):
         return "has other HTML tags"
     if foreign(text, translation):
         return f"brings “{shorten(foreign(text, translation))}”, which the text does not have"
-    if [len(text) - len(text.lstrip()), len(text) - len(text.rstrip())] != [
-        len(translation) - len(translation.lstrip()),
-        len(translation) - len(translation.rstrip()),
-    ]:
-        return "has other spaces at its ends"
+    for end in (0, -1):
+        if text[end].isspace() and not translation[end].isspace():
+            return f"lacks the space at its {'end' if end else 'beginning'}: it would stick to the word beside it"
     return ""
 
 
 def foreign(text, translation):
     """The first link or script of the translation that the text does not have."""
-    known = {found.lower() for found in FOREIGN.findall(text)}
-    return next((found for found in FOREIGN.findall(translation) if found.lower() not in known), "")
+    known = {found.lower() for found in _outside(text)}
+    return next((found for found in _outside(translation) if found.lower() not in known), "")
+
+
+def _outside(text):
+    """Links and scripts, without the punctuation of the sentence after a link."""
+    found = (one[0] for one in FOREIGN.finditer(text))
+    return [one.rstrip(END_OF_SENTENCE) if one.lower().startswith("http") else one for one in found]
 
 
 def _listed(found):

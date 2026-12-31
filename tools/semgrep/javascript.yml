@@ -1,0 +1,66 @@
+# Unsafe habits in scripts.
+rules:
+  - id: html-from-values
+    languages: [javascript]
+    severity: ERROR
+    message: HTML is put together with a value; a value with HTML in it can run a script in the reader's browser.
+    metadata:
+      fix: "Set the text with textContent or .text(), or clean the value first (HtmlUtils, DOMPurify)."
+    patterns:
+      - pattern-either:
+          - pattern: $NODE.innerHTML = `...${$VALUE}...`
+          - pattern: $NODE.innerHTML += `...${$VALUE}...`
+          - pattern: $NODE.innerHTML = $A + $VALUE
+          - pattern: $NODE.outerHTML = `...${$VALUE}...`
+          - pattern: $NODE.insertAdjacentHTML($WHERE, `...${$VALUE}...`)
+          - pattern: document.write($VALUE)
+      - pattern-not: $NODE.innerHTML = "..." + "..."
+      - pattern-not: document.write("...")
+
+  - id: html-of-react-not-cleaned
+    languages: [javascript]
+    severity: ERROR
+    message: React writes this HTML as it comes.
+    metadata:
+      fix: "Clean it first with DOMPurify.sanitize()."
+    patterns:
+      - pattern: |
+            <$TAG ... dangerouslySetInnerHTML={{__html: $VALUE}} ... />
+      - pattern-not: |
+            <$TAG ... dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} ... />
+      - pattern-not: |
+            <$TAG ... dangerouslySetInnerHTML={{__html: "..."}} ... />
+
+  - id: message-to-any-window
+    languages: [javascript]
+    severity: ERROR
+    message: "The message goes to whatever page is shown in that window ('*')."
+    metadata:
+      fix: "Name the address of the page the message is for."
+    pattern: $WINDOW.postMessage($DATA, '*')
+
+  - id: message-from-any-window
+    languages: [javascript]
+    severity: INFO
+    message: This function handles messages of other windows. Does it check event.origin first?
+    metadata:
+      fix: "Leave the function when event.origin is not one of our addresses."
+    patterns:
+      - pattern-either:
+          - pattern: |
+              window.addEventListener('message', ($EVENT) => { ... })
+          - pattern: |
+              window.addEventListener('message', function ($EVENT) { ... })
+      - pattern-not-regex: \borigin\b
+
+  - id: confidential-value-in-the-console
+    languages: [javascript]
+    severity: ERROR
+    message: This writes a value into the browser console that may be confidential.
+    metadata:
+      fix: "Take the line out."
+    patterns:
+      - pattern: console.$METHOD(..., $VALUE, ...)
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: (?i).*(password|passwd|secret|token|api_?key|cookie|email|session|user_?data|csrf|authorization).*

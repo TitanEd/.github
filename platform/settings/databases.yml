@@ -1,0 +1,10 @@
+# eox-tenant's test settings replace the databases of the tests with those of the file LMS_CFG names.
+# These are the platform's own again: SQLite in memory.
+DATABASES:
+  default:
+    ENGINE: django.db.backends.sqlite3
+    NAME: ":memory:"
+    ATOMIC_REQUESTS: true
+  student_module_history:
+    ENGINE: django.db.backends.sqlite3
+    NAME: ":memory:"

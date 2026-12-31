@@ -1,0 +1,225 @@
+# Unsafe habits on a Django platform with several customers. "metadata.fix" tells the developer what to do instead.
+rules:
+  - id: view-without-access-rule
+    languages: [python]
+    severity: ERROR
+    message: This API view does not say who may call it.
+    metadata:
+      fix: "Set permission_classes (and authentication_classes), or use one of our base classes that does."
+    patterns:
+      - pattern-either:
+          - pattern: |
+              class $VIEW(APIView, ...):
+                  ...
+          - pattern: |
+              class $VIEW(GenericAPIView, ...):
+                  ...
+          - pattern: |
+              class $VIEW(viewsets.$SET, ...):
+                  ...
+          - pattern: |
+              class $VIEW(generics.$GENERIC, ...):
+                  ...
+      - pattern-not: |
+          class $VIEW(...):
+              ...
+              permission_classes = ...
+              ...
+      - pattern-not: |
+          class $VIEW(...):
+              ...
+              def get_permissions(self, ...):
+                  ...
+              ...
+      - pattern-not: |
+          @$DECORATOR(...)
+          class $VIEW(...):
+              ...
+
+  - id: api-function-without-access-rule
+    languages: [python]
+    severity: ERROR
+    message: This API function does not say who may call it.
+    metadata:
+      fix: "Add @permission_classes([...]) below @api_view."
+    patterns:
+      - pattern: |
+          @api_view(...)
+          def $VIEW(...):
+              ...
+      - pattern-not: |
+          @permission_classes(...)
+          def $VIEW(...):
+              ...
+      - pattern-not: |
+          @login_required
+          def $VIEW(...):
+              ...
+
+  - id: form-protection-switched-off
+    languages: [python]
+    severity: ERROR
+    message: "@csrf_exempt on a page for signed-in people: another website can send requests in their name."
+    metadata:
+      fix: "Take @csrf_exempt away and send the CSRF token with the request."
+    pattern-either:
+      - pattern: |
+          @csrf_exempt
+          @login_required
+          def $VIEW(...):
+              ...
+      - pattern: |
+          @login_required
+          @csrf_exempt
+          def $VIEW(...):
+              ...
+
+  - id: text-marked-as-safe
+    languages: [python]
+    severity: ERROR
+    message: Text with inserted values is marked as safe HTML without being cleaned.
+    metadata:
+      fix: "Use format_html(), Text()/HTML() of djangolib, or clean_html() for rich text."
+    pattern-either:
+      - pattern: mark_safe(f"...{$VALUE}...")
+      - pattern: mark_safe("..." % $VALUE)
+      - pattern: mark_safe("...".format(...))
+      - pattern: mark_safe($A + $B)
+      - pattern: SafeString(f"...{$VALUE}...")
+      - pattern: HTML(f"...{$VALUE}...")
+
+  - id: sql-built-from-text
+    languages: [python]
+    severity: ERROR
+    message: A database command is put together from text; somebody could insert their own command.
+    metadata:
+      fix: "Pass the values as parameters: cursor.execute(sql, [value])."
+    pattern-either:
+      - pattern: $MODEL.objects.raw(f"...{$VALUE}...", ...)
+      - pattern: $MODEL.objects.raw("..." % $VALUE, ...)
+      - pattern: $MODEL.objects.raw("...".format(...), ...)
+      - pattern: $QUERY.extra(where=[..., f"...{$VALUE}...", ...], ...)
+      - pattern: RawSQL(f"...{$VALUE}...", ...)
+
+  - id: redirect-to-any-address
+    languages: [python]
+    severity: ERROR
+    message: The page sends people to an address taken from the request; it can lead to any website.
+    metadata:
+      fix: "Check the address first with url_has_allowed_host_and_scheme()."
+    mode: taint
+    pattern-sources:
+      - pattern: request.GET[...]
+      - pattern: request.GET.get(...)
+      - pattern: request.POST[...]
+      - pattern: request.POST.get(...)
+      - pattern: request.data.get(...)
+      - pattern: request.META.get("HTTP_REFERER", ...)
+    pattern-sanitizers:
+      - pattern: reverse(...)
+      - pattern: get_redirect_url(...)
+      - patterns:
+          - pattern: $ADDRESS
+          - pattern-inside: |
+              if url_has_allowed_host_and_scheme($ADDRESS, ...):
+                  ...
+      - patterns:
+          - pattern: $ADDRESS
+          - pattern-inside: |
+              if is_safe_login_or_logout_redirect($ADDRESS, ...):
+                  ...
+    pattern-sinks:
+      - pattern: redirect($SINK, ...)
+      - pattern: HttpResponseRedirect($SINK, ...)
+
+  - id: outside-call-with-address-of-the-request
+    languages: [python]
+    severity: ERROR
+    message: The server opens an address that comes from the request; it can be used to reach our internal services.
+    metadata:
+      fix: "Only allow known hosts."
+    mode: taint
+    pattern-sources:
+      - pattern: request.GET[...]
+      - pattern: request.GET.get(...)
+      - pattern: request.POST[...]
+      - pattern: request.POST.get(...)
+      - pattern: request.data.get(...)
+      - pattern: request.data[...]
+    pattern-sinks:
+      - pattern: requests.$METHOD($SINK, ...)
+      - pattern: urllib.request.urlopen($SINK, ...)
+
+  - id: file-name-of-the-request
+    languages: [python]
+    severity: ERROR
+    message: A file is opened under a name that comes from the request; it can read any file of the server.
+    metadata:
+      fix: "Look the file up by its id, or check the name with safe_join()."
+    mode: taint
+    pattern-sources:
+      - pattern: request.GET[...]
+      - pattern: request.GET.get(...)
+      - pattern: request.POST[...]
+      - pattern: request.POST.get(...)
+      - pattern: request.data.get(...)
+    pattern-sanitizers:
+      - pattern: safe_join(...)
+      - pattern: os.path.basename(...)
+      - pattern: get_valid_filename(...)
+    pattern-sinks:
+      - pattern: open($SINK, ...)
+      - pattern: FileResponse(open($SINK, ...), ...)
+      - pattern: os.remove($SINK)
+
+  - id: error-text-shown-to-people
+    languages: [python]
+    severity: ERROR
+    message: The text of an internal error is sent to the browser; it can show paths, queries or keys.
+    metadata:
+      fix: "Log the error and answer with a text of our own."
+    patterns:
+      - pattern-inside: |
+          try:
+              ...
+          except $ERROR as $E:
+              ...
+      - pattern-either:
+          - pattern: |
+              JsonResponse({..., $KEY: str($E), ...}, ...)
+          - pattern: |
+              Response({..., $KEY: str($E), ...}, ...)
+          - pattern: HttpResponse(str($E), ...)
+
+  - id: secret-in-the-log
+    languages: [python]
+    severity: ERROR
+    message: A password, key or token is written to the log.
+    metadata:
+      fix: "Leave the value out of the log line."
+    patterns:
+      - pattern-either:
+          - pattern: $LOG.info(..., $SECRET, ...)
+          - pattern: $LOG.warning(..., $SECRET, ...)
+          - pattern: $LOG.error(..., $SECRET, ...)
+          - pattern: $LOG.exception(..., $SECRET, ...)
+          - pattern: $LOG.debug(..., $SECRET, ...)
+      - metavariable-regex:
+          metavariable: $LOG
+          regex: (?i)^(log|logger|logging|.*_log)$
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: (?i)^[\w.]*(password|passwd|secret|api_key|apikey|access_token|private_key)$
+
+  - id: every-model-field-in-an-api
+    languages: [python]
+    severity: ERROR
+    message: "fields = '__all__' also shows fields that are added later, such as keys or personal data."
+    metadata:
+      fix: "List the fields."
+    pattern-either:
+      - pattern: |
+          class Meta:
+              ...
+              fields = "__all__"
+              ...

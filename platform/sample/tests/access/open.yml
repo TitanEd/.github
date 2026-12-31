@@ -1,0 +1,4 @@
+everyone:
+  "/shop/prices/": GET POST  # the prices are public
+signed in:
+  "/shop/order/<int:pk>/": GET  # out of date: a mistake

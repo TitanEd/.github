@@ -1,0 +1,132 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The checks of the pull request look at the pull request itself.
+  code:
+    name: Code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the code and the tools
+        uses: ./actions/prepare
+      - name: Syntax of every file
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: syntax}
+      - name: Passwords and keys in code
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: secrets}
+      - name: Lint and format
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: lint}
+      - name: Known holes in libraries
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: libraries}
+      - name: Undefined libraries and names
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: names}
+      - name: Unsafe code
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: security}
+      - name: Copied or too complex code
+        if: ${{ !cancelled() }}
+        uses: ./actions/check
+        with: {check: clean}
+      - name: Keep the results for the robot
+        if: ${{ !cancelled() }}
+        uses: ./actions/results
+
+  tests:
+    name: Tests of the checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install the tools
+        run: |
+          tools/install.sh "$RUNNER_TEMP/tools" release/verawood.1
+          echo "$RUNNER_TEMP/tools/python/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/tools/python/bin/uv" pip install --quiet --python "$RUNNER_TEMP/tools/python/bin/python" pytest==9.2.0
+      - name: The code of the checks
+        if: ${{ !cancelled() }}
+        run: |
+          ruff check --config tools/ruff.toml --exclude platform/sample checks robot tests platform
+          ruff check --config tools/ruff.toml --select E,F,W,I,B,PL,D100,D101 --ignore E501,PLR2004,PLC0415,B905 \
+            --per-file-ignores platform/settings/test.py:F403 --exclude platform/sample checks robot tests platform
+          ruff format --config tools/ruff.toml --check checks robot tests platform
+      - name: The workflows and actions
+        if: ${{ !cancelled() }}
+        run: actionlint
+      - name: Every check finds its mistakes
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q
+        env:
+          PLATFORM: ${{ runner.temp }}/tools/platform
+
+  platform:
+    name: Tests with Open edX
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install the tools
+        run: |
+          tools/install.sh "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/python/bin/uv" pip install --quiet --python "$RUNNER_TEMP/tools/python/bin/python" pytest==9.2.0
+      - name: Start Open edX with the sample package
+        run: |
+          docker pull --quiet overhangio/openedx:22.0.2
+          platform/start.sh overhangio/openedx:22.0.2 platform/sample
+      - name: Every check finds its mistake
+        run: PATH="$RUNNER_TEMP/tools/python/bin:$PATH" python -m pytest tests/on_the_platform.py --verbose --capture=no
+
+  gate:
+    name: PR gate
+    if: always()
+    needs: [code, tests, platform]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Everything above is green
+        run: |
+          echo "$RESULTS"
+          ! grep -qE 'failure|cancelled|skipped' <<< "$RESULTS"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

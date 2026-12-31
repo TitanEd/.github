@@ -1,0 +1,83 @@
+"""The list of checks. A repository can add its own in ``.github/checks/<name>.py`` (see README.md)."""
+
+import importlib.util
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from . import (
+    clean,
+    html,
+    libraries,
+    links,
+    pictures,
+    platform,
+    python,
+    queries,
+    security,
+    syntax,
+    templates,
+    texts,
+    web,
+)
+from .core import CheckError
+from .secrets import secrets
+
+
+@dataclass(frozen=True)
+class Check:
+    """
+    One named check: its functions each take a ``Repo`` and return problems.
+
+    ``local`` says that every problem depends on its own file only. The version before the pull request is then only
+    checked for the files the pull request changes.
+
+    ``slow`` checks look at the version before only when they found something, and only for that: their functions take
+    those problems as a second argument. ``again`` takes what is new and gives back what shows a second time.
+
+    ``listed`` checks never look at it: the repository has a list of what is allowed and of the known problems.
+    """
+
+    title: str
+    functions: tuple
+    local: bool = True
+    slow: bool = False
+    again: Callable | None = None
+    listed: bool = False
+
+
+CHECKS = {
+    "syntax": Check("Syntax of every file", (syntax.syntax,)),
+    "secrets": Check("Passwords and keys in code", (secrets,)),
+    "lint": Check("Lint and format", (python.lint, python.formatting, web.lint_scripts, web.lint_styles, html.html)),
+    "libraries": Check("Known holes in libraries", (libraries.libraries, libraries.versions)),
+    "names": Check("Undefined libraries and names", (python.names, web.unknown_names)),
+    "security": Check("Unsafe code", (security.security,)),
+    "templates": Check("Unsafe values in templates", (templates.template_safety,)),
+    "clean": Check("Copied or too complex code", (clean.size, clean.copies), local=False),
+    "queries": Check("Slow queries", (queries.queries, templates.template_queries)),
+    "texts": Check("Text without translation", (texts.texts,)),
+    "links": Check("Links, files and pictures that do not exist", (links.links,), local=False),
+    "outside-links": Check("Links to other websites", (links.outside_links,)),
+    "pictures": Check("Broken and big pictures", (pictures.pictures,)),
+}
+# These need a running Open edX (platform/start.sh).
+ON_THE_PLATFORM = {
+    "loads": Check("LMS and Studio start, and every module loads", (platform.loads,), slow=True),
+    "migrations": Check("Database changes have a migration", (platform.migrations,), slow=True),
+    "tests": Check("The repo's own tests", (platform.tests,), slow=True, again=platform.still_failing),
+    "repeated-queries": Check("Slow queries: one query for every row", (platform.repeated_queries,), slow=True),
+    "access": Check("API test as visitor, learner, other tenant", (platform.access,), listed=True),
+}
+
+
+def find(name, root):
+    """The check with this name: one of ours, or one of the repository."""
+    if name in CHECKS or name in ON_THE_PLATFORM:
+        return CHECKS.get(name) or ON_THE_PLATFORM[name]
+    file = root / ".github" / "checks" / f"{name}.py"
+    if not file.is_file():
+        raise CheckError(f"There is no check '{name}'.")
+    spec = importlib.util.spec_from_file_location(f"own_check_{name.replace('-', '_')}", file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return Check(module.TITLE, (module.check,), local=getattr(module, "LOCAL", False))

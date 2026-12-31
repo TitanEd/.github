@@ -1,0 +1,204 @@
+# Checks for pull requests
+
+Every pull request in our repositories is checked automatically. This repository holds the shared part: the checks, the
+settings of the tools, and the robot that answers on the pull request. It is public so that all our repositories can
+use it. It holds no passwords, no addresses of servers and nothing about customers; keep it that way.
+
+## What happens with a pull request
+
+1. The checks run on the code as it would look after the merge, whatever branch the pull request goes to.
+2. A problem the pull request **adds** rejects it. Problems that were there before are listed but do not count.
+3. The robot writes one comment with every problem: the file, the line and how to fix it. It keeps the comment up to date.
+4. When the checks are green, a second person approves. Every remark beside the code must be answered and resolved.
+5. In repositories where the robot may merge, it does so now. In the others the merge button works from here on.
+
+Two labels change this: **hold** stops the robot, and **merge when ready**, set by an administrator, lets it merge as
+soon as the checks are green, without a second person. A comment that starts with **/check** makes the robot look again,
+for example after the last remark is resolved.
+
+Only an administrator merges changes to `.github/`, because the checks themselves are there.
+
+## The checks
+
+| Name | What it finds |
+| --- | --- |
+| `syntax` | Files that cannot be loaded: Python, scripts, styles, templates, JSON, YAML, TOML, SVG, shell |
+| `secrets` | Passwords and keys, also in the earlier commits of the pull request |
+| `lint` | Likely bugs and bad habits in Python, scripts, styles and HTML, and code that is not in the common format |
+| `libraries` | Libraries with known security holes, and requirements without a fixed version |
+| `names` | Names and imports that do not exist |
+| `security` | Code attackers could use |
+| `templates` | Values that get into a page without being cleaned (the rules of Open edX) |
+| `clean` | Copied blocks of ten or more lines, and functions that are too long or too branched |
+| `queries` | Database queries that grow with the data |
+| `texts` | Text people read that cannot be translated |
+| `links` | Files, pictures and templates a page names but that do not exist |
+| `outside-links` | Links to other websites that lead nowhere |
+| `pictures` | Pictures that cannot be opened or are bigger than 300 KB |
+
+These need a running Open edX. They start a throwaway one, with nothing in its database:
+
+| Name | What it finds |
+| --- | --- |
+| `loads` | LMS or Studio that do not start, modules that do not load, and imports inside functions that lead nowhere |
+| `migrations` | Changes of a model without a migration, and migrations that clash |
+| `tests` | Tests of the repository that failed neither before nor by chance |
+| `repeated-queries` | Lines that asked the database once for every row while the tests ran (run `tests` first) |
+| `access` | Addresses a visitor, a learner or an administrator of another site can call but should not |
+
+A repository runs those it needs, and can add its own (below).
+
+## Run them before you push
+
+```bash
+./local.sh ../my-repository main                 # everything, compared with the branch "main"
+./local.sh ../my-repository main syntax names    # only these two
+```
+
+You need git, curl, Python 3.12 and Node 22 or newer. The first run installs the tools.
+
+For the checks that need Open edX, start it first (Docker, 6 GB of memory). `CHECKS_CPUS=2` keeps it small:
+
+```bash
+platform/start.sh overhangio/openedx:22.0.2 ../my-repository
+./local.sh ../my-repository main tests repeated-queries access
+docker rm --force --volumes checks-platform checks-mongodb
+```
+
+## Settings of a repository
+
+`.github/checks.yml`:
+
+```yaml
+checks:            # how strict each check is; "new" when a check is not listed
+  syntax: all      # every problem rejects a pull request: the repository has none and must stay so
+  lint: new        # only problems the pull request adds reject it
+  links: report    # problems are only listed
+
+not_ours:          # files we did not write; only the checks for secrets and pictures read them
+  - "**/vendor/**"
+
+settings:          # options of single checks
+  names:
+    globals: [gettext]      # names other scripts bring into a page
+  links:
+    elsewhere: ["wiki/**"]  # files other packages bring
+```
+
+| Check | Options |
+| --- | --- |
+| every check that uses Ruff or ESLint | `ignore`: rules that are left out |
+| `syntax` | `jinja`: files a program fills in before they are used |
+| `lint` | `docstrings: false` when functions need no description |
+| `format` | `line_length`, `only`: the files it looks at |
+| `names` | `globals` |
+| `links` | `elsewhere` |
+| `texts` | `skip` |
+| `pictures` | `limit_kb` |
+| `tests` | `cms`: test files that need Studio; all others run in the LMS |
+| `repeated-queries` | `skip`: files that may repeat a query, such as commands that run at night |
+| `access` | `folder`: where the two files below are, `tests/access` when it is not given |
+| `platform` | `needs`: our other packages, each with the files that cannot run without it |
+
+Requirements that Open edX's image lacks go into `.github/platform/requirements.txt`.
+
+### Who may call which address
+
+`access` calls every address of the repository four times: as a visitor, as a learner, as an administrator of another
+site and as an administrator of the site. Two files belong to it:
+
+* `tests/access/people.py` has one function, `scene()`. It makes these people and one object for every parameter of the
+  addresses. Every object has the word "Zebra" in its name: a page that shows it on another site gives away data.
+* `tests/access/open.yml` lists the addresses that are open on purpose, with the reason. An address that is open and not
+  on the list rejects the pull request, and so does a line of the list nobody needs any more.
+
+```yaml
+everyone:      # without signing in
+  "/shop/prices/": GET          # the prices are public
+signed in:     # every account
+  "/shop/my-orders/": GET       # shows only the person's own
+other sites:   # administrators of other sites
+to correct:    # known problems; the list must only get shorter
+  "/shop/report/": POST         # does not ask who wants it
+```
+
+Libraries that are copied into a repository are listed in `.github/bundled-libraries.yml`, so that `libraries` knows
+their versions:
+
+```yaml
+- {name: highcharts, version: 11.4.9, path: static/js/highcharts.js}
+```
+
+### When a rule is wrong for one line
+
+Say so on the line, with the name of the rule and the reason: `# noqa: S608 - the names are fixed in the code`,
+`# nosemgrep: view-without-access-rule - …`, `# repeated-query: …` or `// eslint-disable-line no-alert -- …`. The second
+person decides whether the reason is good enough.
+
+### Checks of one repository
+
+`.github/checks/<name>.py` is a check of its own, with a title and one function:
+
+```python
+"""Prices are written by one function only."""
+from checks.core import Problem
+
+TITLE = "Prices"
+
+
+def check(repo):
+    for path in repo.files("*.py"):
+        for number, line in enumerate(repo.read(path).splitlines(), 1):
+            if "₹" in line:
+                yield Problem(path, number, "price", "A currency sign.", "Use currency.py.", key=line.strip())
+```
+
+`.github/checks/rules.yml` holds more [Semgrep](https://semgrep.dev/docs/writing-rules/overview) rules for `security`.
+
+## Use it in a workflow
+
+```yaml
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push stops the checks of the one before; a new title does not.
+  group: checks-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && !github.event.changes.base }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Code
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: TitanEd/.github/actions/prepare@main
+      - name: Syntax of every file
+        if: ${{ !cancelled() }}
+        uses: TitanEd/.github/actions/check@main
+        with: {check: syntax}
+      - uses: TitanEd/.github/actions/results@main
+        if: ${{ !cancelled() }}
+```
+
+The checks that need Open edX go into a second job, after `actions/platform` has started it.
+
+The workflow must be called `pr-checks.yml`: the robot looks for its runs. It names no branch, so it runs wherever a pull
+request goes. The robot needs two more files, `merge-robot.yml` and `review.yml`; those of this repository are the
+example. GitHub always takes `merge-robot.yml` from the default branch, so a pull request cannot change its own judge.
+
+## Change a check
+
+Each file in `checks/` is one topic; `registry.py` lists them. A new rule needs an example in `tests/test_checks.py`:
+one text it must find and one it must leave alone. `python -m pytest` runs the tests. The checks that need Open edX are
+tried on the small package in `platform/sample` (`tests/on_the_platform.py`). A merged change works in all repositories
+at once.
+
+Tools and actions have fixed versions and checksums: `tools/requirements.in`, `tools/package.json`, `tools/install.sh`
+and the actions. GitHub's Dependabot suggests newer ones every month.

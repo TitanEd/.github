@@ -1,0 +1,2 @@
+# The version with the mistakes is the only one: every problem counts.
+checks: {loads: all, migrations: all, tests: all, repeated-queries: all}

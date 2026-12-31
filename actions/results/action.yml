@@ -1,0 +1,17 @@
+name: Keep the results
+description: Stores what the checks found, so that the robot can write it on the pull request.
+
+inputs:
+  name:
+    description: A name that no other job of the workflow uses.
+    default: checks
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: results-${{ inputs.name }}
+        path: ${{ runner.temp }}/results/*.json
+        retention-days: 3
+        if-no-files-found: ignore

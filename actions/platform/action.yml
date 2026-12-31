@@ -1,0 +1,25 @@
+name: Start Open edX
+description: >-
+  Starts a throwaway Open edX with the package of the pull request in it, for the checks loads, migrations, tests,
+  repeated-queries and access.
+
+inputs:
+  image:
+    description: The image of Open edX, of the release this branch is for, such as overhangio/openedx:22.0.2.
+    required: true
+  others:
+    description: The folders of our other packages this one works with, one per line.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Start Open edX
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        OTHERS: ${{ inputs.others }}
+      run: |
+        mapfile -t others < <(grep -v '^[[:space:]]*$' <<< "$OTHERS" || true)
+        docker pull --quiet "$IMAGE"
+        "$GITHUB_ACTION_PATH/../../platform/start.sh" "$IMAGE" "$GITHUB_WORKSPACE" "${others[@]}"

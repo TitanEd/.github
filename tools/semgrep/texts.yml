@@ -1,0 +1,33 @@
+# Text people read must go through the translation functions.
+rules:
+  - id: text-without-translation
+    languages: [python]
+    severity: ERROR
+    message: "People read this text, but it cannot be translated."
+    metadata:
+      fix: "Write _(\"…\") (gettext, or gettext_lazy at the top level of a module)."
+    patterns:
+      - pattern-either:
+          - pattern: messages.success($REQUEST, "$TEXT", ...)
+          - pattern: messages.error($REQUEST, "$TEXT", ...)
+          - pattern: messages.warning($REQUEST, "$TEXT", ...)
+          - pattern: messages.info($REQUEST, "$TEXT", ...)
+          - pattern: messages.success($REQUEST, f"$TEXT", ...)
+          - pattern: messages.error($REQUEST, f"$TEXT", ...)
+          - pattern: forms.ValidationError("$TEXT", ...)
+          - pattern: ValidationError("$TEXT", ...)
+          - pattern: serializers.ValidationError("$TEXT", ...)
+          - pattern: |
+              JsonResponse({..., "message": "$TEXT", ...}, ...)
+          - pattern: |
+              JsonResponse({..., "msg": "$TEXT", ...}, ...)
+          - pattern: |
+              JsonResponse({..., "error": "$TEXT", ...}, ...)
+          - pattern: |
+              Response({..., "message": "$TEXT", ...}, ...)
+          - pattern: |
+              Response({..., "detail": "$TEXT", ...}, ...)
+      # At least two words: single words in answers are codes ("ok", "not_found").
+      - metavariable-regex:
+          metavariable: $TEXT
+          regex: .*[A-Za-z]{2,}\s+[A-Za-z]{2,}.*

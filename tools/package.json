@@ -1,0 +1,15 @@
+{
+  "name": "titaned-checks-tools",
+  "private": true,
+  "description": "Node tools of the checks (scripts and style sheets). Versions are fixed in package-lock.json.",
+  "type": "module",
+  "dependencies": {
+    "@babel/parser": "^8.1.9",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "parse5": "^8.0.0",
+    "postcss": "^8.5.35",
+    "postcss-scss": "^4.0.9",
+    "stylelint": "^18.3.0"
+  }
+}

@@ -1,0 +1,9 @@
+# Python tools of the checks. After a change: uv pip compile --generate-hashes --python-version 3.12 -o tools/requirements.txt tools/requirements.in
+jinja2
+mako
+packaging
+pillow
+polib
+pyyaml
+ruff
+semgrep

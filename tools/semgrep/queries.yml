@@ -1,0 +1,43 @@
+# Database work that grows with the data. The tests count the real queries; these only point to likely places.
+rules:
+  - id: query-in-a-loop
+    languages: [python]
+    severity: INFO
+    message: A database query inside a loop runs once per row.
+    metadata:
+      fix: "Read everything before the loop: filter(id__in=...), select_related() or prefetch_related()."
+    patterns:
+      - pattern-inside: |
+          for $ITEM in $ROWS:
+              ...
+      - pattern-either:
+          - pattern: $MODEL.objects.get(...)
+          - pattern: $MODEL.objects.filter(...)
+          - pattern: $MODEL.objects.get_or_create(...)
+          - pattern: $MODEL.objects.create(...)
+          - pattern: $MODEL.objects.update_or_create(...)
+
+  - id: all-rows-to-count-them
+    languages: [python]
+    severity: ERROR
+    message: This reads every row from the database only to count them or to see whether there are any.
+    metadata:
+      fix: "Use .count() or .exists()."
+    pattern-either:
+      - pattern: len($MODEL.objects.all())
+      - pattern: len($MODEL.objects.filter(...))
+      - pattern: |
+          if $MODEL.objects.filter(...):
+              ...
+
+  - id: whole-table
+    languages: [python]
+    severity: INFO
+    message: This reads a whole table; it gets slower with every customer.
+    metadata:
+      fix: "Filter by site and read pages, or use iterator()."
+    pattern-either:
+      - pattern: |
+          for $ITEM in $MODEL.objects.all():
+              ...
+      - pattern: list($MODEL.objects.all())

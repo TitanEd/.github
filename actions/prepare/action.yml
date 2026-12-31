@@ -1,0 +1,48 @@
+name: Get the code and the tools
+description: >-
+  Checks out the pull request as it would look after the merge, puts the version before it beside it, and installs the
+  tools of the checks.
+
+inputs:
+  platform:
+    description: The version of Open edX some checks compare with, such as release/verawood.1. Empty when none does.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+
+    - name: Put the version before the pull request beside it
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        COMMITS: ${{ github.event.pull_request.commits }}
+        NUMBER: ${{ github.event.pull_request.number }}
+        TOKEN: ${{ github.token }}
+      run: |
+        git worktree add --quiet --detach "$RUNNER_TEMP/before" HEAD^1
+        # The commits of the pull request, to look for passwords in each of them.
+        key=$(printf 'x-access-token:%s' "$TOKEN" | base64 --wrap=0)
+        git -c "http.extraheader=AUTHORIZATION: basic $key" fetch --quiet --no-tags --depth="$((COMMITS + 1))" \
+          "https://github.com/$GITHUB_REPOSITORY" "+refs/pull/$NUMBER/head:refs/checks/commits"
+
+    - name: Install the tools
+      shell: bash
+      env:
+        PLATFORM_VERSION: ${{ inputs.platform }}
+      run: |
+        "$GITHUB_ACTION_PATH/../../tools/install.sh" "$RUNNER_TEMP/tools" "$PLATFORM_VERSION"
+        echo "PLATFORM=$RUNNER_TEMP/tools/platform" >> "$GITHUB_ENV"

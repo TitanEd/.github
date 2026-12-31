@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/actions/*"]
+    schedule: {interval: monthly}
+  - package-ecosystem: npm
+    directory: /tools
+    schedule: {interval: monthly}
+    groups: {tools: {patterns: ["*"]}}
+  - package-ecosystem: pip
+    directory: /tools
+    schedule: {interval: monthly}
+    groups: {tools: {patterns: ["*"]}}

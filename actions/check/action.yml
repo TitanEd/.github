@@ -1,0 +1,30 @@
+name: Run one check
+description: >-
+  Runs one of the shared checks, or one of the repository's own in .github/checks. A problem the pull request adds
+  fails the step; older problems are only listed.
+
+inputs:
+  check:
+    description: The name of the check, such as syntax. See README.md for all of them.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check
+      shell: bash
+      env:
+        CHECK: ${{ inputs.check }}
+        COMMITS: ${{ github.event.pull_request.commits }}
+      run: |
+        tools="$RUNNER_TEMP/tools/python/bin"
+        if [ ! -x "$tools/python" ]; then
+          echo "::error::The tools are not installed. The first step of this job says why."
+          exit 1
+        fi
+        options=(--head "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/results")
+        if [ -d "$RUNNER_TEMP/before" ]; then
+          options+=(--base "$RUNNER_TEMP/before" --commits "--max-count=$COMMITS refs/checks/commits")
+        fi
+        cd "$GITHUB_ACTION_PATH/../.."
+        PATH="$tools:$PATH" python -m checks "$CHECK" "${options[@]}"

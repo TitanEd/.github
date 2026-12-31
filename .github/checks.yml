@@ -1,0 +1,13 @@
+# Settings of this repository's own checks; see README.md.
+checks:
+  syntax: all
+  secrets: all
+  names: all
+
+# A package with mistakes, to try the checks on.
+not_ours:
+  - "platform/sample/**"
+
+settings:
+  lint:
+    docstrings: false

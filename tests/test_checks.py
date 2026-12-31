@@ -5,6 +5,8 @@ import subprocess
 import pytest
 
 from checks.__main__ import run_check
+from checks.core import Repo, Settings
+from checks.libraries import copied
 
 # Check, file, wrong text, rule that must find it, correct text.
 CASES = [
@@ -126,6 +128,13 @@ CASES = [
     ),
     (
         "texts",
+        "a.py",
+        "def a(name):\n    return _(f'Hello {name}')\n",
+        "INT001",
+        "def a(name):\n    return _('Hello')\n",
+    ),
+    (
+        "texts",
         "a.html",
         "<p>\n\nPlease sign in</p>",
         "text-without-translation",
@@ -209,3 +218,15 @@ def test_files_we_did_not_write_are_left_alone(versions):
     versions.before(_dot_github__checks_dot_yml="not_ours: ['vendor/**']\n")
     versions.after(vendor__a_dot_js="missing(1);")
     assert not run_check("names", versions.head, versions.base).new
+
+
+def test_the_list_of_copied_libraries_must_tell_the_truth(versions):
+    listed = (
+        "- {name: jquery, version: 3.6.0, path: js/jquery.js}\n- {name: swiper, version: 5.3.7, path: js/swiper.js}\n"
+    )
+    versions.before(js__jquery_dot_js="/* jQuery v3.7.1 */\n", _dot_github__bundled_dash_libraries_dot_yml=listed)
+    found = list(copied(Repo(versions.head, Settings())))
+    assert [problem.message for problem in found] == [
+        "jquery: js/jquery.js is not version 3.6.0.",
+        "swiper: js/swiper.js does not exist.",
+    ]

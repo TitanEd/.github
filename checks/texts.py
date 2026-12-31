@@ -5,12 +5,15 @@ import re
 
 from .core import TOOLS, Problem, run
 from .html import plain
+from .python import ruff
 from .security import semgrep
 
 
 def texts(repo):
     """English text written straight into a template or into an answer of the server."""
     yield from semgrep(repo, [TOOLS / "semgrep" / "texts.yml"], "texts")
+    # _(f"…") asks for the translation of the finished text, which nobody has translated.
+    yield from ruff(repo, ["INT"], "texts")
     skipped = repo.settings.of("texts", "skip", [])
     left_out = set(repo.files(*skipped)) if skipped else set()
     pages = {path: _to_translate(repo.read(path)) for path in repo.files("*.html") if path not in left_out}

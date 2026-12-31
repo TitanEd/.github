@@ -18,6 +18,7 @@ from packaging.utils import canonicalize_name
 from .core import CheckError, Problem, run
 
 SERVICE = "https://api.osv.dev/v1"
+BUNDLED = ".github/bundled-libraries.yml"
 SERIOUS = ("MALICIOUS", "CRITICAL", "HIGH", "MODERATE")
 
 
@@ -61,6 +62,19 @@ def _all(repo):
         yield from _node(repo, path)
     for entry in _copied(repo):
         yield ("npm", entry["name"], str(entry["version"])), Use(entry["path"])
+
+
+def copied(repo):
+    """The list of the libraries copied into the repository tells the truth."""
+    for entry in _copied(repo):
+        path, version = entry["path"], str(entry["version"])
+        if not (repo.root / path).is_file():
+            text = f"{entry['name']}: {path} does not exist."
+        elif version not in repo.read(path):
+            text = f"{entry['name']}: {path} is not version {version}."
+        else:
+            continue
+        yield Problem(BUNDLED, 1, "list-of-libraries", text, "Write the version the file names.", key=path)
 
 
 def versions(repo):
@@ -147,8 +161,8 @@ def _node(repo, path):
 
 
 def _copied(repo):
-    """Libraries copied into the repository, listed by hand in .github/bundled-libraries.yml."""
-    file = repo.root / ".github" / "bundled-libraries.yml"
+    """Libraries copied into the repository, listed by hand."""
+    file = repo.root / BUNDLED
     listed = yaml.safe_load(file.read_text(encoding="utf-8")) if file.exists() else []
     return [entry for entry in listed or [] if entry.get("version")]
 

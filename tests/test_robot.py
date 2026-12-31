@@ -82,7 +82,7 @@ def test_an_administrator_needs_no_approval_but_presses_the_button():
     decision = decide(state(author_is_admin=True, reviews=()))
     assert not decision.merges
     assert not decision.waits_for
-    assert "✅" in message(decision, [], [], None, merges=True)
+    assert "✅" in message(decision, [], [], None)
 
 
 def test_the_label_of_an_administrator_replaces_approval_and_button():
@@ -106,14 +106,27 @@ def result(**changes):
 
 
 def test_message_names_file_line_and_fix():
-    text = message(
-        decide(state(checks="failure")), [result()], [("Code", ["Undefined names", "Unit tests"])], "x", True
-    )
+    failed = [("Code", ["Undefined names", "Unit tests"]), ("PR gate", ["Everything above is green"])]
+    text = message(decide(state(checks="failure")), [result()], failed, "x")
     assert MARK in text
     assert "`a.py:3`" in text
     assert "Do this." in text
     assert "@property" not in text  # nobody of that name is called
     assert "**Code** failed: Unit tests" in text
+    assert "PR gate" not in text
+
+
+def test_a_rejected_pull_request_is_not_offered_to_the_administrator():
+    decision = decide(state(author_is_admin=True, checks="failure"))
+    assert "You can merge it" not in message(decision, [], [], None)
+
+
+def test_where_the_robot_does_not_merge_it_names_no_label():
+    decision = decide(state(author_is_admin=True, files=(".github/checks.yml",)), merges=False)
+    text = message(decision, [], [], None)
+    assert not decision.merges
+    assert "It can be merged." in text
+    assert MERGE not in text
 
 
 class FakeGitHub:

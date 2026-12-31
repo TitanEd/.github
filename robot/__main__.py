@@ -48,18 +48,17 @@ def look_at(github, number, merges):
         ),
         conversations=github.open_conversations(number),
     )
-    decision = decide(state)
+    decision = decide(state, merges)
     failed = run and state.checks not in ("success", "running", "action_required")
     text = message(
         decision,
         results=github.results(run["id"]) if run and state.checks != "running" else [],
         failed_jobs=github.failed_jobs(run["id"]) if failed else [],
         address=run["html_url"] if run else None,
-        merges=merges,
     )
     _say(github, number, text)
     _review(github, number, commit, decision, everyone)
-    if decision.merges and merges:
+    if decision.merges:
         github.merge(number, commit)
         return "merged"
     if decision.rejects:

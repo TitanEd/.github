@@ -31,7 +31,7 @@ class TwoVersions:
 
     def _commit(self, files):
         for name, text in files.items():
-            path = self.head / name.replace("__", "/").replace("_dot_", ".")
+            path = self.head / name.replace("__", "/").replace("_dot_", ".").replace("_dash_", "-")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         self._git("add", "-A")

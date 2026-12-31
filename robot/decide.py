@@ -53,8 +53,8 @@ class Decision:
     by_hand: str = ""  # why a person has to press the merge button
 
 
-def decide(state):
-    """Reject, merge or wait."""
+def decide(state, merges=True):
+    """Reject, merge or wait. ``merges``: the robot may merge in this repository."""
     decision = Decision()
     missing = decision.waits_for
     if state.conflict:
@@ -79,6 +79,8 @@ def decide(state):
         missing.append("It is a draft.")
     if HOLD in state.labels:
         missing.append(f"It has the label “{HOLD}”.")
+    if not merges:
+        return decision
     if any(name.startswith(PROTECTED) for name in state.files):
         decision.by_hand = "It changes files in .github, where the checks are: an administrator merges it by hand."
     elif state.author_is_admin and not state.merge_label_by_admin:

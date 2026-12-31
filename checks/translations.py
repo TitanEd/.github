@@ -156,7 +156,9 @@ def _messages(repo, part):
     ``part``: the folders of the JSON files, and the files ``only`` whose texts belong there. The folders may be in
     another ``repository`` ($NAME stands for a variable that holds its place). A message must be in one of them.
     """
-    where = re.sub(r"^\$\w+/", "", part["folders"][0]) + f" of {part['repository']}" * ("repository" in part)
+    where = re.sub(r"^\$\w+/", "", part["folders"][0])
+    if "repository" in part:
+        where += f" of {part['repository']}"
     folders = [os.path.expandvars(folder) for folder in part["folders"]]
     known = {name: {} for name in LANGUAGES.values()}
     for folder in folders:

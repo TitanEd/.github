@@ -1,0 +1,4 @@
+server: lms
+every: true
+pages:
+  about: /shop/about/

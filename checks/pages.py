@@ -1,19 +1,12 @@
 """Pages opened in a real browser: what goes wrong on them, and what looks different with the pull request."""
 
 import base64
-import contextlib
 import hashlib
 import html
+import io
 import json
-import os
 import re
-import shlex
 import shutil
-import signal
-import subprocess
-import time
-import urllib.error
-import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,14 +14,15 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from .core import TOOLS, CheckError, Problem, run
+from .serve import serve, status
 
 FILE = "pages.yml"  # in the folder .github of the repository
 OUT = Path("/tmp/checks/pages")  # the workflow takes the report from here
 REPORT = OUT / "pictures.html"
-START = 90  # seconds the server may need
 NOISE = 24  # of 255: a smaller difference of a colour is the same colour for the eye
 SPECKS = 12  # so many different pixels are the edges of letters
 SHOWN = 150  # pictures in the report
+AROUND = 80  # pixels shown above and below a change
 
 FIXES = {
     "page-broken": "Open the page yourself; the log of the server says why.",
@@ -63,7 +57,8 @@ def pages(repo):
     for view in seen.views:
         name = view["name"]
         if view["status"] >= 400:
-            found["page-broken", f"the page answers {view['status']}"].append((name, ""))
+            why = f" ({view['why']})" if view.get("why") else ""
+            found["page-broken", f"the page answers {view['status']}{why}"].append((name, ""))
         for one in view["problems"]:
             found[one["rule"], one["text"]].append((name, one["where"]))
         for said in view["console"]:
@@ -71,14 +66,16 @@ def pages(repo):
                 before = re.sub(r"\W+", " ", said[: hit.start()])[-60:].strip()
                 text = f"the console of the browser shows something confidential, after “{before}”"
                 found["confidential-in-the-console", text].append((name, ""))
-    for address, (status, name) in seen.broken_links.items():
-        found["broken-link", f"a link leads to {address}, which answers {status}"].append((name, ""))
+    for address, (code, name) in seen.broken_links.items():
+        found["broken-link", f"a link leads to {address}, which answers {code}"].append((name, ""))
     for (rule, text), places in found.items():
         names = list(dict.fromkeys(name for name, _ in places))
         where = [place for place in dict.fromkeys(place for _, place in places) if place and place not in text]
         message = f"{_some(names)}: {text}" + (f" ({_some(where, 1)})" if where else "")
         fix = FIXES.get(rule) or f"See {ACCESSIBILITY}{rule.removeprefix('accessibility-')}"
-        yield Problem(f".github/{FILE}", _line(repo, names[0]), rule, message, fix, key=text, size=len(places))
+        # Two colours are one mistake, wherever they meet. Of all others, one more place is a new one.
+        size = 1 if rule == "accessibility-color-contrast" else len({place for _, place in places})
+        yield Problem(f".github/{FILE}", _line(repo, names[0]), rule, message, fix, key=text, size=size)
 
 
 def screenshots(repo, changes):
@@ -118,11 +115,11 @@ def _opened(repo):
     if not found.exists():
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
-        views = list(_views(settings))
-        asked = {"views": views, "parts": settings.get("parts"), "pictures": str(folder)}
-        with _server(repo, settings, folder / "server.log"):
+        with serve(repo, settings, folder / "server.log") as site:
+            views = list(_views(settings, site))
+            asked = {"views": views, "parts": settings.get("parts"), "pictures": str(folder)}
             seen = json.loads(run(["node", TOOLS / "js" / "pages.mjs"], stdin=json.dumps(asked)))
-            links = _broken(seen) if settings.get("links", True) else {}
+            links = _broken(seen, views) if settings.get("links", True) else {}
         found.write_text(json.dumps({"views": seen, "broken_links": links}), encoding="utf-8")
     return Opened(folder, **json.loads(found.read_text(encoding="utf-8")))
 
@@ -134,66 +131,48 @@ def _version(root):
     return hashlib.sha256("\0".join(state).encode()).hexdigest()[:16]
 
 
-def _views(settings):
-    """Every page in every look: {name, address, cookies, width}."""
+def _views(settings, site):
+    """What the browser opens: every page of the settings in every look, and the pages the server names once."""
     looks = settings.get("looks") or {"": {}}
-    for page, said in settings["pages"].items():
-        about = said if isinstance(said, dict) else {"path": said}
+    for page, said in (settings.get("pages") or {}).items():
         for look, more in looks.items():
-            view = {**about, **more, "cookies": {**about.get("cookies", {}), **more.get("cookies", {})}}
-            address = settings["address"].rstrip("/") + view.pop("path")
-            yield {**view, "name": f"{page} ({look})" if look else page, "address": address}
+            about = {**(said if isinstance(said, dict) else {"path": said}), **more}
+            yield {**_view(about, site), "name": f"{page} ({look})" if look else page, "picture": True}
+    for page in site.pages if settings.get("every") else ():
+        if not any(f"No module named '{package}" in page["why"] for package in site.missing):
+            yield {**_view(page, site), "name": page["name"], "picture": False, "why": page["why"]}
 
 
-@contextlib.contextmanager
-def _server(repo, settings, log):
-    """Serve the pages of this version as long as the block runs."""
-    address = settings["address"]
-    if _answer(address):
-        raise CheckError(f"Something else answers at {address} already.")
-    with log.open("w") as output:
-        program = subprocess.Popen(
-            shlex.split(settings["server"]), cwd=repo.root, start_new_session=True, stdout=output, stderr=output
-        )
-    try:
-        end = time.monotonic() + START
-        while not _answer(address):
-            if program.poll() is not None or time.monotonic() > end:
-                raise CheckError(f"The server of the pages did not start: {log.read_text()[-1500:]}")
-            time.sleep(0.3)
-        yield
-    finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(program.pid, signal.SIGTERM)
-        program.wait(timeout=20)
+def _view(about, site):
+    """One page as one person sees it. A path may name an object: /courses/{course_id}/about."""
+    path = re.sub(r"\{([^{}]+)\}", lambda name: site.values[name[1]], about["path"])
+    cookies = {**site.cookies.get(about.get("as", "visitor"), {}), **about.get("cookies", {})}
+    return {"address": site.address.rstrip("/") + path, "cookies": cookies, "width": about.get("width")}
 
 
-def _answer(address):
-    """The status an address answers with; 0 when nobody is there."""
-    try:
-        with urllib.request.urlopen(address, timeout=30) as answer:
-            return answer.status
-    except urllib.error.HTTPError as error:
-        return error.code
-    except OSError:
-        return 0
-
-
-def _broken(views):
-    """The links of the pages that lead nowhere."""
+def _broken(views, asked):
+    """The links of the pages that lead nowhere: neither for a visitor nor for the person who sees them."""
     first = {}
     for view in views:
         for address in view["links"]:
             first.setdefault(address.split("?")[0], view["name"])
-    answers = {address: _answer(address) for address in first}
-    return {address: [status, first[address]] for address, status in answers.items() if not 0 < status < 400}
+    cookies = {view["name"]: view["cookies"] for view in asked}
+    broken = {}
+    for address, name in first.items():
+        code = status(address)
+        if code >= 400 and cookies[name]:
+            code = status(address, cookies[name])
+        if not 0 < code < 400:
+            broken[address] = [code, name]
+    return broken
 
 
 def _line(repo, name):
     """The line of the settings that names this page."""
     page = name.rpartition(" (")[0] or name
-    lines = (repo.settings.text(FILE) or "").splitlines()
-    return next((number for number, line in enumerate(lines, 1) if line.strip().startswith(f"{page}:")), 1)
+    before, _, pages_ = (repo.settings.text(FILE) or "").partition("\npages:\n")
+    lines = enumerate(pages_.splitlines(), before.count("\n") + 3)
+    return next((number for number, line in lines if line.strip().startswith(f"{page}:")), 1)
 
 
 def _some(names, count=3):
@@ -216,11 +195,13 @@ def _share(before, after):
 
 def _report(rows):
     """One file that shows every changed part, before and after."""
-    shown = "".join(
-        f"<section><h2>{html.escape(title)}</h2><p>{html.escape(view)} · {html.escape(share)}</p><div>"
-        f"{_picture('Before', before)}{_picture('After', after)}</div></section>"
-        for view, title, share, before, after in rows[:SHOWN]
-    )
+    shown = ""
+    for view, title, share, *files in rows[:SHOWN]:
+        before, after = _cut(*(file and Image.open(file).convert("RGB") for file in files))
+        shown += (
+            f"<section><h2>{html.escape(title)}</h2><p>{html.escape(view)} · {html.escape(share)}</p><div>"
+            f"{_picture('Before', before)}{_picture('After', after)}</div></section>"
+        )
     more = f"<p>{len(rows) - SHOWN} more are not shown.</p>" if len(rows) > SHOWN else ""
     style = (
         "body{font:16px/1.5 system-ui,sans-serif;margin:2rem;background:#f6f6f6;color:#222}"
@@ -234,8 +215,25 @@ def _report(rows):
     )
 
 
-def _picture(title, file):
-    if not file:
+def _cut(before, after):
+    """The changed rows of both pictures with some around them. When the height changed, all that follows moved."""
+    if not before or not after or before.width != after.width:
+        return before, after
+    shared = (0, 0, before.width, min(before.height, after.height))
+    difference = ImageChops.difference(before.crop(shared), after.crop(shared)).convert("L")
+    place = difference.point(lambda value: 255 * (value >= NOISE)).getbbox()
+    top = max((place[1] if place else shared[3]) - AROUND, 0)
+    ends = [picture.height for picture in (before, after)]
+    if place and ends[0] == ends[1]:
+        ends = [min(place[3] + AROUND, ends[0])] * 2
+    pictures = zip((before, after), ends, strict=True)
+    return [picture.crop((0, top, picture.width, end)) for picture, end in pictures]
+
+
+def _picture(title, picture):
+    if not picture:
         return f"<figure><figcaption>{title}: not there</figcaption></figure>"
-    data = base64.b64encode(file.read_bytes()).decode()
-    return f'<figure><figcaption>{title}</figcaption><img alt="{title}" src="data:image/png;base64,{data}"></figure>'
+    file = io.BytesIO()
+    picture.save(file, "WEBP", quality=80)
+    data = base64.b64encode(file.getvalue()).decode()
+    return f'<figure><figcaption>{title}</figcaption><img alt="{title}" src="data:image/webp;base64,{data}"></figure>'

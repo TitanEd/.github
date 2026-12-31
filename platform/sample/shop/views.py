@@ -1,10 +1,14 @@
 """Pages of the shop."""
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.views.decorators.http import require_POST
 
 from .models import Order
+
+ABOUT = """<!doctype html><html lang="en"><head><title>Shop</title></head>
+<body><main><h1>About the shop</h1><img src="/static/shop.png" alt="The shop" width="90" height="60"></main></body></html>
+"""
 
 
 def orders(request):
@@ -46,6 +50,11 @@ def report(request, kind):
     if not request.user.is_staff:
         return HttpResponseForbidden()
     return JsonResponse({"report": build(kind)})
+
+
+def about(request):
+    """Everybody may open this page. Its picture is not there: a mistake."""
+    return HttpResponse(ABOUT)
 
 
 def titles():

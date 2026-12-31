@@ -16,7 +16,8 @@ files() {
 }
 
 docker exec checks-platform sh -c "rm -rf '$place' && mkdir -p '$place'"
-(files) | docker exec --interactive checks-platform tar --extract --no-same-owner --directory "$place"
+# With the time of now: compiled templates of another version are older then, and are not used.
+(files) | docker exec --interactive checks-platform tar --extract --touch --no-same-owner --directory "$place"
 if [ "$place" != /mnt/checks ]; then
   docker exec checks-platform /mnt/checks/platform/install.sh "$place"
 fi

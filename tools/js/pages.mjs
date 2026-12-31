@@ -1,16 +1,18 @@
 // Opens pages in Chrome, writes down what goes wrong on them, and takes a picture of each part.
-// Input: {"views": [{"name", "address", "cookies", "width"}], "parts": "a selector", "pictures": "folder"}.
+// Input: {"views": [{"name", "address", "cookies", "width", "picture"}], "parts": "a selector", "pictures": "folder"}.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
+const AT_ONCE = 3; // pages
 const LONGEST = 30_000; // milliseconds a page may take
 const QUIET = 400; // milliseconds without a request: the page is ready
 const DESKTOP = { width: 1366, height: 900 };
 const STILL = `*, *::before, *::after { animation: none !important; transition: none !important;
-  caret-color: transparent !important; scroll-behavior: auto !important; }`;
+  caret-color: transparent !important; scroll-behavior: auto !important; }
+  #MathJax_Message { display: none !important; }`;
 const FLAGS = [
   '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
   '--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text',
@@ -94,8 +96,8 @@ class Chrome {
   }
 }
 
-/** Nothing private may reach the log of a run. */
-const mask = (text) => String(text).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<e-mail>')
+/** Nothing private may reach the log of a run. A file of a course has an @ in its name, too. */
+const mask = (text) => String(text).replace(/[\w.+-]+@(?!\S+\.(?:gif|jpe?g|png|svg|webp)\b)[\w-]+\.[\w.]+/g, '<e-mail>')
   .replace(/[\w-]{32,}/g, '<long value>').replace(/\s+/g, ' ').slice(0, 240);
 
 /** Runs in the page: what a person would see go wrong. */
@@ -133,7 +135,7 @@ async function accessibility() {
   });
   return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical').flatMap((rule) => (
     rule.nodes.map((node) => {
-      const colours = node.any.find(({ data }) => data?.contrastRatio)?.data;
+      const colours = rule.id === 'color-contrast' && node.any.find(({ data }) => data?.contrastRatio)?.data;
       const contrast = colours && `text ${colours.fgColor} on ${colours.bgColor} has a contrast of `
         + `${colours.contrastRatio}, it needs ${colours.expectedContrastRatio.replace(':1', '')}`;
       return { rule: rule.id, where: node.target.flat().join(' '), text: contrast || rule.help };
@@ -154,12 +156,19 @@ function places(selector) {
 }
 
 async function open(chrome, view) {
-  const found = { name: view.name, problems: [], console: [], links: [], parts: [], status: 0, type: '' };
+  const found = { name: view.name, why: view.why, problems: [], console: [], links: [], parts: [], status: 0, type: '' };
   const running = new Map();
   let loaded = false;
+  let arrive;
+  const arrived = new Promise((resolve) => { arrive = resolve; });
   let changed = Date.now();
   const note = (rule, text, where = '') => found.problems.push({ rule, where: mask(where), text: mask(text) });
   const short = (address) => address.replace(new URL(view.address).origin, '').split('?')[0];
+  // Studio and the apps have names of their own on this computer, and do not run.
+  const isOtherService = (address) => {
+    const { hostname } = new URL(address);
+    return hostname.endsWith('.localhost') && hostname !== new URL(view.address).hostname;
+  };
   const page = await chrome.open((method, params) => {
     if (method === 'Network.requestWillBeSent') {
       running.set(params.requestId, params.request.url);
@@ -173,7 +182,8 @@ async function open(chrome, view) {
       }
     } else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
       const address = running.get(params.requestId) ?? '';
-      if (params.errorText && !params.canceled && address.startsWith('http') && params.errorText !== 'net::ERR_ABORTED') {
+      const failed = params.errorText && !params.canceled && params.errorText !== 'net::ERR_ABORTED';
+      if (failed && address.startsWith('http') && !isOtherService(address)) {
         note('file-missing', `${short(address)}: ${params.errorText}`, short(address));
       }
       running.delete(params.requestId);
@@ -186,6 +196,7 @@ async function open(chrome, view) {
       found.console.push(params.args.map(({ value, description, type }) => value ?? description ?? type).join(' '));
     } else if (method === 'Page.loadEventFired') {
       loaded = true;
+      arrive({});
     } else if (method === 'Page.javascriptDialogOpening') {
       page.send('Page.handleJavaScriptDialog', { accept: false });
     }
@@ -195,6 +206,7 @@ async function open(chrome, view) {
     const answer = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (answer.error || answer.exceptionDetails) {
       note('page-not-readable', answer.error ?? answer.exceptionDetails.exception?.description ?? 'unknown');
+      return undefined;
     }
     return answer.result?.value;
   };
@@ -213,7 +225,8 @@ async function open(chrome, view) {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const cookies = Object.entries(view.cookies ?? {}).map(([name, value]) => ({ name, value, url: view.address }));
   if (cookies.length) { await page.send('Network.setCookies', { cookies }); }
-  const { errorText } = await page.send('Page.navigate', { url: view.address });
+  // A page that changes its own address while it loads gets no answer here.
+  const { errorText } = await Promise.race([page.send('Page.navigate', { url: view.address }), arrived]);
   if (errorText === 'net::ERR_ABORTED') { // a file to download
     await page.close();
     return found;
@@ -236,7 +249,7 @@ async function open(chrome, view) {
     found.links = links;
     await page.send('Runtime.evaluate', { expression: `${axe};0` });
     (await run(accessibility) ?? []).forEach(({ rule, where, text }) => note(`accessibility-${rule}`, text, where));
-    if (pictures) {
+    if (view.picture) {
       for (const { name, title, ...place } of await run(places, parts) ?? []) {
         const clip = { ...place, height: Math.min(place.height, 12_000), scale: 1 };
         const options = { format: 'png', clip, captureBeyondViewport: true };
@@ -257,9 +270,16 @@ async function open(chrome, view) {
 const chrome = await Chrome.start();
 try {
   const answers = [];
-  for (const view of views) {
-    answers.push(await open(chrome, view)); // eslint-disable-line no-await-in-loop -- one after the other
-  }
+  const waiting = [...views.entries()];
+  const work = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [index, view] = next;
+      const start = Date.now();
+      const found = await open(chrome, view); // eslint-disable-line no-await-in-loop -- one after the other
+      answers[index] = { ...found, seconds: (Date.now() - start) / 1000 };
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, work));
   process.stdout.write(JSON.stringify(answers));
 } finally {
   await chrome.stop();

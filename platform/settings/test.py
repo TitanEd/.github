@@ -14,6 +14,8 @@ else:
     from lms.envs.test import *
 
 globals()["DOC_STORE_CONFIG"].update(user=None, password=None)
+# The forum looks for a server of its own, thirty seconds each time.
+FORUM_MONGODB_CLIENT_PARAMETERS = {"host": os.environ.get("EDXAPP_TEST_MONGO_HOST", "localhost")}
 for database in globals()["DATABASES"].values():
     database["NAME"] = ":memory:"
 

@@ -11,7 +11,9 @@ extra="$place/.github/platform/requirements.txt"
 if [ -f "$extra" ]; then
   install --no-deps --requirement "$extra"
 fi
-if [ ! -f "$place/setup.py" ]; then
-  place="$place/backend"
-fi
-install --no-build-isolation --editable "$place"
+for folder in "$place" "$place/backend"; do
+  if [ -f "$folder/setup.py" ]; then
+    install --no-build-isolation --editable "$folder"
+    break
+  fi
+done

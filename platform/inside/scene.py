@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import random
 import sys
 
 from checks_common import PACKAGE
@@ -18,6 +19,7 @@ def load_scene():
     spec = importlib.util.spec_from_file_location("people", FOLDER / "people.py")
     module = sys.modules["people"] = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    random.seed(1)  # the same names every time
     return module.scene()
 
 

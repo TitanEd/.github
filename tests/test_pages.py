@@ -1,13 +1,15 @@
 """The pages of a small website, opened in Chrome."""
 
 import pytest
+from PIL import Image
 
 from checks import pages
 from checks.__main__ import run_check
+from checks.serve import Site
 
 SETTINGS = """
-server: python3 -m http.server 8973 --bind 127.0.0.1
-address: http://127.0.0.1:8973
+server: python3 -m http.server 8971 --bind 127.0.0.1
+address: http://127.0.0.1:8971
 parts: section
 pages:
   home: /index.html
@@ -65,10 +67,11 @@ def test_an_old_mistake_does_not_reject(website):
 
 
 def test_the_same_mistake_at_one_more_place_is_new(versions):
-    pale = MISTAKES["accessibility-color-contrast"]
-    versions.before(index_dot_html=PAGE.format(more=pale), _dot_github__pages_dot_yml=SETTINGS)
-    versions.after(index_dot_html=PAGE.format(more=2 * pale))
-    (found,) = run_check("pages", versions.head, versions.base).new
+    pale, unnamed = MISTAKES["accessibility-color-contrast"], '<input type="text">'
+    versions.before(index_dot_html=PAGE.format(more=pale + unnamed), _dot_github__pages_dot_yml=SETTINGS)
+    versions.after(index_dot_html=PAGE.format(more=2 * pale + 2 * unnamed), other_dot_html=PAGE.format(more=pale))
+    (found,) = run_check("pages", versions.head, versions.base).new  # but the two pale colours are known
+    assert found.rule == "accessibility-label"
     assert found.message.endswith("and 1 more)")
 
 
@@ -97,5 +100,54 @@ def test_equal_pages_have_equal_pictures(website):
 
 
 def test_a_server_that_does_not_start(versions):
-    versions.before(_dot_github__pages_dot_yml=SETTINGS.replace("python3 -m http.server 8973", "ls nothing"))
+    versions.before(_dot_github__pages_dot_yml=SETTINGS.replace("python3 -m http.server 8971", "ls nothing"))
     assert "did not start" in run_check("pages", versions.head).error
+
+
+SITE = Site(
+    address="http://abc.localhost:8971",
+    cookies={"visitor": {}, "learner": {"sessionid": "one"}},
+    values={"slug@blogs/": "first"},
+    pages=[
+        {"name": "/orders/", "path": "/orders/", "as": "learner", "why": ""},
+        {"name": "/chat/", "path": "/chat/", "as": "learner", "why": "ModuleNotFoundError: No module named 'chat'"},
+    ],
+    missing=("chat",),
+)
+
+
+def test_who_opens_what():
+    listed = {"blog": "/blogs/{slug@blogs/}/", "cart": {"path": "/cart/", "as": "learner", "cookies": {"a": "b"}}}
+    settings = {"every": True, "looks": {"light": {}, "phone": {"width": 390}}, "pages": listed}
+    views = {view["name"]: view for view in pages._views(settings, SITE)}
+    assert list(views) == ["blog (light)", "blog (phone)", "cart (light)", "cart (phone)", "/orders/"]
+    assert views["blog (phone)"]["address"] == "http://abc.localhost:8971/blogs/first/"
+    assert views["blog (phone)"]["width"] == 390
+    assert views["blog (light)"]["cookies"] == {}
+    assert views["cart (light)"]["cookies"] == {"sessionid": "one", "a": "b"}
+    assert [view["picture"] for view in views.values()] == [True, True, True, True, False]
+
+
+def test_a_link_only_the_person_who_sees_it_can_open(monkeypatch):
+    monkeypatch.setattr(pages, "status", lambda address, cookies=None: 200 if cookies or "open" in address else 404)
+    seen = [
+        {"name": "people", "links": ["http://a/open", "http://a/mine"]},
+        {"name": "home", "links": ["http://a/open?more", "http://a/gone"]},
+    ]
+    asked = [{"name": "people", "cookies": {"sessionid": "one"}}, {"name": "home", "cookies": {}}]
+    assert pages._broken(seen, asked) == {"http://a/gone": [404, "home"]}
+
+
+def _picture(*rows):
+    picture = Image.new("RGB", (100, 1000), "white")
+    for row in rows:
+        picture.paste("black", (0, row, 100, row + 10))
+    return picture
+
+
+def test_the_report_shows_the_changed_rows():
+    before, after = pages._cut(_picture(500), _picture(520))
+    assert (before.height, after.height) == (190, 190)  # from 80 above the first to 80 below the last
+    longer = Image.new("RGB", (100, 1200), "white")
+    before, after = pages._cut(_picture(500), longer)
+    assert (before.height, after.height) == (580, 780)  # all that follows

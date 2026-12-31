@@ -20,5 +20,5 @@ runs:
       with:
         path: /tmp/checks/pages/pictures.html
         archive: false
-        retention-days: 14
+        retention-days: 7
         if-no-files-found: ignore

@@ -136,6 +136,22 @@ pages:
 
 With `looks`, every page is opened in each of them: `looks: {light: {}, phone: {width: 390}}`.
 
+The pages of the LMS come from the throwaway Open edX, with the people and objects of `tests/access/people.py` (below):
+
+```yaml
+server: lms
+every: true          # each address of the package that shows a page, once and without a picture
+people: control-hub  # only when they are in another of our packages, which `platform/start.sh` got as well
+pages:
+  home: /
+  course: "/courses/{course_id}/about"         # {course_id} is a value of scene()
+  cart: {path: /shoppingcart/, as: learner}    # a visitor, learner or administrator
+```
+
+A theme is a repository with a folder `lms`; the pages use it when it is there. It is always noon, and random names are
+always the same, so two versions differ only where the pull request changed something. A page that needs one of our
+packages that is not there is left out (`settings: platform: needs:` in `checks.yml`).
+
 ### Who may call which address
 
 `access` calls every address of the repository four times: as a visitor, as a learner, as an administrator of another

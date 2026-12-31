@@ -17,6 +17,7 @@ docker network create checks >/dev/null 2>&1 || true
 docker run --detach --quiet --name checks-mongodb --network checks --cpus 1 --memory 1g --tmpfs /data/db \
   "${CHECKS_MONGODB:-mongo:7.0.28}" >/dev/null
 docker run --detach --quiet --name checks-platform --network checks --user root --entrypoint sleep \
+  --publish 127.0.0.1:8973:8973 \
   --cpus "${CHECKS_CPUS:-$(nproc)}" --memory "${CHECKS_MEMORY:-6g}" \
   --env PACKAGE="/mnt/$(basename "$package")" --env PYTHONPATH=/mnt/checks/platform:/mnt/checks/platform/inside --env PYTHONDONTWRITEBYTECODE=1 \
   --env LMS_CFG=/mnt/checks/platform/settings/databases.yml --env CMS_CFG=/mnt/checks/platform/settings/databases.yml \

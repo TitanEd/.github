@@ -10,9 +10,9 @@ def scene():
     people = get_user_model().objects
     return Scene(
         callers={
-            VISITOR: Caller("testserver"),
-            LEARNER: Caller("testserver", people.create_user("learner", "learner@example.com")),
-            OWN: Caller("testserver", people.create_superuser("admin", "admin@example.com")),
+            VISITOR: Caller("shop.localhost"),
+            LEARNER: Caller("shop.localhost", people.create_user("learner", "learner@example.com")),
+            OWN: Caller("shop.localhost", people.create_superuser("admin", "admin@example.com")),
         },
         values={"pk": Order.objects.create(title="Zebra").pk},
         data={"POST /shop/order/<int:pk>/rename/": {"title": "New"}},

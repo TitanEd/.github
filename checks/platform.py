@@ -191,9 +191,16 @@ def _closed_since(repo, path, listed, seen):
 
 def run_pytest(service, out, tests_, root, *options, env=None):
     """Run tests inside the platform. What they show is in the folder ``out`` afterwards."""
-    command = ["python", "-W", "ignore", "-m", "pytest", *tests_, f"--ds={service}.envs.tutor.test", "--nomigrations"]
+    return run(pytest_command(service, out, tests_, root, *options, env=env), ok=PYTEST_ENDS, both=True)
+
+
+def pytest_command(service, out, tests_, root, *options, env=None):
+    """The command for that."""
+    values = {"CHECKS_OUT": out, **(env or {})}
+    settings = values.get("DJANGO_SETTINGS_MODULE", f"{service}.envs.tutor.test")
+    command = ["python", "-W", "ignore", "-m", "pytest", *tests_, f"--ds={settings}", "--nomigrations"]
     command += [f"--rootdir={root}", "-o", "addopts=", *PYTEST, *options]
-    return inside(service, *command, env={"CHECKS_OUT": out, **(env or {})}, ok=PYTEST_ENDS)
+    return _command(service, command, values)
 
 
 def _in_both(function):
@@ -212,10 +219,13 @@ def _script(repo, service, name):
 
 def inside(service, *command, env=None, ok=(0,)):
     """Run a command inside the container, with the settings of the service."""
+    return run(_command(service, command, env), ok=ok, both=True)
+
+
+def _command(service, command, env=None):
     values = {"SERVICE_VARIANT": service, "DJANGO_SETTINGS_MODULE": f"{service}.envs.tutor.test", **(env or {})}
     options = [part for name, value in values.items() for part in ("--env", f"{name}={value}")]
-    whole = ["docker", "exec", *options, "--workdir", "/openedx/edx-platform", CONTAINER, *command]
-    return run(whole, ok=ok, both=True)
+    return ["docker", "exec", *options, "--workdir", "/openedx/edx-platform", CONTAINER, *command]
 
 
 def place(repo):

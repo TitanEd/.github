@@ -39,7 +39,7 @@ def run_check(name, head, base=None, commits=None):
         if commits and name == "secrets":
             with_it += _in_commits(head, settings, commits, with_it)
         before = []
-        if base:
+        if base and with_it:
             touched = {old for new, old in changes.files.items() if old} if check.local else None
             before = _problems(check, Repo(base, settings, only=touched))
         # Without a version to compare with, everything counts as old: nobody has just added it.

@@ -153,9 +153,10 @@ def _listed(found):
 
 def _messages(repo, part):
     """
-    ``part``: the folders of the JSON files, and the files ``only`` whose texts belong there. A folder may be in another
-    repository ($NAME stands for a variable that holds its place); a message must then be in one of the folders.
+    ``part``: the folders of the JSON files, and the files ``only`` whose texts belong there. The folders may be in
+    another ``repository`` ($NAME stands for a variable that holds its place). A message must be in one of them.
     """
+    where = re.sub(r"^\$\w+/", "", part["folders"][0]) + f" of {part['repository']}" * ("repository" in part)
     folders = [os.path.expandvars(folder) for folder in part["folders"]]
     known = {name: {} for name in LANGUAGES.values()}
     for folder in folders:
@@ -168,7 +169,7 @@ def _messages(repo, part):
     for row in found:
         missing = [name for name in known if not known[name].get(row["id"])]
         if missing:
-            fix = f"Add {row['id']} to the files in {part['folders'][0]}."
+            fix = f"Add {row['id']} to the files in {where}."
             yield without_translation(row["file"], row["line"], row["text"], missing, fix)
     for name, messages in known.items():
         pairs = [(row, messages[row["id"]]) for row in found if messages.get(row["id"])]

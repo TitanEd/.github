@@ -13,6 +13,7 @@ CASES = [
     ("syntax", "a.py", "def f(:\n", "syntax", "def f():\n    pass\n"),
     ("syntax", "a.json", '{"a": 1,}', "syntax", '{"a": 1}'),
     ("syntax", "a.json", '{"a": 1, "a": 2}', "syntax", '{"a": 1, "b": 2}'),
+    ("syntax", "tsconfig.json", '{"a": 1 "b": 2}', "syntax", '{\n  // why\n  "a": "http://b", /* c */\n}'),
     ("syntax", "a.yml", "a: 1\na: 2\n", "syntax", "a: 1\nb: !tag 2\n"),
     ("syntax", "a.toml", "a = \n", "syntax", "a = 1\n"),
     ("syntax", "a.svg", "<svg><g></svg>", "syntax", "<svg><g/></svg>"),

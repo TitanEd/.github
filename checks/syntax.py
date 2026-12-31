@@ -13,7 +13,7 @@ from mako import codegen
 from mako.exceptions import MakoException
 from mako.lexer import Lexer
 
-from .core import TOOLS, CheckError, Problem, run
+from .core import TOOLS, CheckError, Problem, fits, run
 
 FIX = "Correct the line; the file cannot be loaded as it is."
 
@@ -35,9 +35,12 @@ def syntax(repo):
     unfinished = set(repo.files(*patterns)) if patterns else set()
     ready = [path for path in repo.files() if path not in unfinished]
     for path in sorted(unfinished):
-        yield from _problems(path, _jinja(repo.read(path)))
+        if b"\0" not in (repo.root / path).read_bytes():  # not a picture or a font
+            yield from _problems(path, _jinja(repo.read(path)))
     for path in ready:
         reader = readers.get(f"*{Path(path).suffix}")
+        if fits(path, ["tsconfig*.json", "jsconfig*.json"]):
+            reader = _json_with_remarks
         if reader:
             yield from _problems(path, reader(repo.read(path)))
     yield from _scripts_and_styles(repo, ready)
@@ -58,6 +61,12 @@ def _python(source):
             yield error.lineno or 1, f"Python: {error.msg}"
         except ValueError as error:
             yield 1, f"Python: {error}"
+
+
+def _json_with_remarks(source):
+    """TypeScript allows remarks and a comma after the last entry in its settings."""
+    source = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', lambda match: match[1] or "", source, flags=re.DOTALL)
+    return _json(re.sub(r",(\s*[}\]])", r"\1", source))
 
 
 def _json(source):

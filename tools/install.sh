@@ -40,5 +40,6 @@ download "$releases/rhysd/actionlint/releases/download/v$ACTIONLINT/actionlint_$
 if [ -n "$platform" ] && [ ! -d "$folder/platform" ]; then
   git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$platform" \
     https://github.com/openedx/openedx-platform "$folder/platform" 2>/dev/null
-  git -C "$folder/platform" sparse-checkout set --no-cone /scripts/ /requirements/edx/base.txt
+  git -C "$folder/platform" sparse-checkout set --no-cone \
+    /scripts/ /requirements/edx/base.txt /lms/envs/ /cms/envs/ /openedx/envs/
 fi

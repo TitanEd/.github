@@ -97,7 +97,7 @@ settings:          # options of single checks
 | `names` | `globals` |
 | `links` | `elsewhere` |
 | `texts` | `skip` |
-| `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`); `messages`: the same for React apps (`folders`) |
+| `translations` | `gettext`: folders of `catalogs`, and the files whose texts belong there (`only`, `skip`); `messages`: the same for React apps (`folders`, which may be in another `repository`) |
 | `coverage` | `report`: the JSON report of coverage.py; `least`: how many percent of the new lines, 90 when it is not given |
 | `pictures` | `limit_kb` |
 | `tests` | `cms`: test files that need Studio; all others run in the LMS |

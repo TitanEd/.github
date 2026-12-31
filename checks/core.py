@@ -134,7 +134,10 @@ class Repo:
 
     @functools.cached_property
     def _tracked(self):
-        listed = run(["git", "ls-files", "-z"], cwd=self.root).split("\0")
+        if (self.root / ".git").exists():
+            listed = run(["git", "ls-files", "-z"], cwd=self.root).split("\0")
+        else:  # a folder with generated files
+            listed = sorted(str(path.relative_to(self.root)) for path in self.root.rglob("*"))
         chosen = [path for path in listed if path and (self.only is None or path in self.only)]
         return [path for path in chosen if (self.root / path).is_file()]
 

@@ -38,6 +38,8 @@ def run_check(name, head, base=None, commits=None):
         with_it = _problems(check, here)
         if commits and name == "secrets":
             with_it += _in_commits(head, settings, commits, with_it)
+        if mode == "all":
+            return Result(name, title, mode, with_it, [], compared=bool(base))
         before = []
         if base and with_it:
             touched = {old for new, old in changes.files.items() if old} if check.local else None

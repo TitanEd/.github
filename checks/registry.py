@@ -1,6 +1,7 @@
 """The list of checks. A repository can add its own in ``.github/checks/<name>.py`` (see README.md)."""
 
 import importlib.util
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -92,6 +93,7 @@ def find(name, root):
         raise CheckError(f"There is no check '{name}'.")
     spec = importlib.util.spec_from_file_location(f"own_check_{name.replace('-', '_')}", file)
     module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # no __pycache__ among the files of the repository
     spec.loader.exec_module(module)
     about = {name.lower(): getattr(module, name) for name in ("LOCAL", "OF_CHANGES") if hasattr(module, name)}
     return Check(module.TITLE, (module.check,), **{"local": False, **about})

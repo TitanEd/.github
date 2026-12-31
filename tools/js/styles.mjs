@@ -1,11 +1,11 @@
-// Runs Stylelint. Input: {"root": "...", "files": [...]}. Prints the problems as JSON.
+// Runs Stylelint. Input: {"root": "...", "files": [...], "styles": {more rules}}. Prints the problems as JSON.
 import fs from 'node:fs';
 import path from 'node:path';
 
 import scss from 'postcss-scss';
 import stylelint from 'stylelint';
 
-const { root, files } = JSON.parse(fs.readFileSync(0, 'utf8'));
+const { root, files, styles } = JSON.parse(fs.readFileSync(0, 'utf8'));
 
 const rules = {
   'annotation-no-unknown': true,
@@ -43,7 +43,7 @@ for (const file of files) {
   const sass = file.endsWith('.scss');
   const { results } = await stylelint.lint({
     code: fs.readFileSync(path.join(root, file), 'utf8'),
-    config: { rules: sass ? forSass : rules, ...(sass ? { customSyntax: scss } : {}) },
+    config: { rules: { ...(sass ? forSass : rules), ...styles }, ...(sass ? { customSyntax: scss } : {}) },
   });
   results.flatMap((result) => result.warnings)
     .filter((warning) => warning.rule !== 'CssSyntaxError')

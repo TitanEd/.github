@@ -92,7 +92,7 @@ settings:          # options of single checks
 | --- | --- |
 | every check that uses Ruff or ESLint | `ignore`: rules that are left out |
 | `syntax` | `jinja`: files a program fills in before they are used |
-| `lint` | `docstrings: false` when functions need no description |
+| `lint` | `docstrings: false` when functions need no description; `styles`: more rules of Stylelint |
 | `format` | `line_length`, `only`: the files it looks at |
 | `names` | `globals` |
 | `links` | `elsewhere` |
@@ -137,8 +137,9 @@ their versions:
 ### When a rule is wrong for one line
 
 Say so on the line, with the name of the rule and the reason: `# noqa: S608 - the names are fixed in the code`,
-`# nosemgrep: view-without-access-rule - …`, `# repeated-query: …` or `// eslint-disable-line no-alert -- …`. The second
-person decides whether the reason is good enough.
+`# nosemgrep: view-without-access-rule - …`, `# repeated-query: …`, `// eslint-disable-line no-alert -- …` or
+`/* stylelint-disable-line declaration-no-important -- … */`. The second person decides whether the reason is good
+enough.
 
 ### Checks of one repository
 

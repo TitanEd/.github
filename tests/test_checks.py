@@ -221,6 +221,14 @@ def test_files_we_did_not_write_are_left_alone(versions):
     assert not run_check("names", versions.head, versions.base).new
 
 
+def test_a_repository_can_add_rules_for_style_sheets(versions):
+    rule = "{color-no-hex: [true, {message: 'Use a token.'}]}"
+    versions.before(_dot_github__checks_dot_yml=f"settings:\n  lint:\n    styles: {rule}\n")
+    versions.after(a_dot_scss="a {\n  color: #fff;\n}\n")
+    (found,) = run_check("lint", versions.head, versions.base).new
+    assert (found.rule, found.message) == ("color-no-hex", "Use a token.")
+
+
 def test_the_list_of_copied_libraries_must_tell_the_truth(versions):
     listed = (
         "- {name: jquery, version: 3.6.0, path: js/jquery.js}\n- {name: swiper, version: 5.3.7, path: js/swiper.js}\n"

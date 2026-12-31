@@ -36,7 +36,12 @@ def _ask(repo, program, files, check):
         files = [path for path in files if path not in set(repo.files(*unfinished))]
     if not files:
         return []
-    question = {"root": str(repo.root), "files": files, "globals": repo.settings.of("names", "globals", [])}
+    question = {
+        "root": str(repo.root),
+        "files": files,
+        "globals": repo.settings.of("names", "globals", []),
+        "styles": repo.settings.of("lint", "styles", {}),
+    }
     answer = json.loads(run(["node", TOOLS / "js" / program], stdin=json.dumps(question)))
     ignored = set(repo.settings.of(check, "ignore", []))
     return [

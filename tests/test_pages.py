@@ -49,10 +49,12 @@ def test_what_goes_wrong_on_a_page(website):
     new = run_check("pages", website.head, website.base).new
     assert {found.rule for found in new} == set(MISTAKES)
     assert [found.message for found in new if found.rule == "wider-than-the-window"] == [
-        "small: 708 pixels wide in a window of 390 (#more div)"
+        "small: the content does not fit into a window of 390 pixels (#more div)"
     ]
     assert "someone@example.com" not in str(new)
     assert {found.line for found in new if found.message.startswith("small")} == {7}
+    pale = next(found.message for found in new if found.rule == "accessibility-color-contrast")
+    assert pale.startswith("home, small: text #aaaaaa on #ffffff has a contrast of 2.32, it needs 4.5 (#more > p")
 
 
 def test_an_old_mistake_does_not_reject(website):
@@ -60,6 +62,14 @@ def test_an_old_mistake_does_not_reject(website):
     website.after(index_dot_html=PAGE.format(more=pale))
     assert run_check("pages", website.head, website.base).rejects
     assert not run_check("pages", website.head, website.head).rejects
+
+
+def test_the_same_mistake_at_one_more_place_is_new(versions):
+    pale = MISTAKES["accessibility-color-contrast"]
+    versions.before(index_dot_html=PAGE.format(more=pale), _dot_github__pages_dot_yml=SETTINGS)
+    versions.after(index_dot_html=PAGE.format(more=2 * pale))
+    (found,) = run_check("pages", versions.head, versions.base).new
+    assert found.message.endswith("and 1 more)")
 
 
 def test_a_page_that_is_gone(website):

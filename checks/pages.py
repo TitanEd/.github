@@ -2,7 +2,6 @@
 
 import base64
 import contextlib
-import functools
 import hashlib
 import html
 import json
@@ -15,6 +14,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,27 +59,26 @@ class Opened:
 def pages(repo):
     """Every page opens, loads all it needs, works without errors and can be used by everybody."""
     seen = _opened(repo)
-    place = functools.partial(_line, repo)
+    found = defaultdict(list)  # the same on many pages, or at many places of one, is one problem
     for view in seen.views:
         name = view["name"]
         if view["status"] >= 400:
-            text = f"{name}: the page answers {view['status']}."
-            yield Problem(f".github/{FILE}", place(name), "page-broken", text, FIXES["page-broken"], key=name)
-        for found in view["problems"]:
-            rule, where = found["rule"], found["where"]
-            text = f"{name}: {found['text']}" + (f" ({where})" if where and where not in found["text"] else "")
-            fix = FIXES.get(rule) or f"See {ACCESSIBILITY}{rule.removeprefix('accessibility-')}"
-            yield Problem(
-                f".github/{FILE}", place(name), rule, text, fix, key=f"{name} {where}", size=_size(found["text"])
-            )
+            found["page-broken", f"the page answers {view['status']}"].append((name, ""))
+        for one in view["problems"]:
+            found[one["rule"], one["text"]].append((name, one["where"]))
         for said in view["console"]:
-            if found := CONFIDENTIAL.search(said):
-                rule, key = "confidential-in-the-console", re.sub(r"\W+", " ", said[: found.start()])[-60:]
-                text = f"{name}: the console of the browser shows something confidential, after “{key.strip()}”."
-                yield Problem(f".github/{FILE}", place(name), rule, text, FIXES[rule], key=f"{name} {key}")
+            if hit := CONFIDENTIAL.search(said):
+                before = re.sub(r"\W+", " ", said[: hit.start()])[-60:].strip()
+                text = f"the console of the browser shows something confidential, after “{before}”"
+                found["confidential-in-the-console", text].append((name, ""))
     for address, (status, name) in seen.broken_links.items():
-        text = f"{name}: a link leads to {address}, which answers {status}."
-        yield Problem(f".github/{FILE}", place(name), "broken-link", text, FIXES["broken-link"], key=address)
+        found["broken-link", f"a link leads to {address}, which answers {status}"].append((name, ""))
+    for (rule, text), places in found.items():
+        names = list(dict.fromkeys(name for name, _ in places))
+        where = [place for place in dict.fromkeys(place for _, place in places) if place and place not in text]
+        message = f"{_some(names)}: {text}" + (f" ({_some(where, 1)})" if where else "")
+        fix = FIXES.get(rule) or f"See {ACCESSIBILITY}{rule.removeprefix('accessibility-')}"
+        yield Problem(f".github/{FILE}", _line(repo, names[0]), rule, message, fix, key=text, size=len(places))
 
 
 def screenshots(repo, changes):
@@ -200,12 +199,10 @@ def _line(repo, name):
     return next((number for number, line in enumerate(lines, 1) if line.strip().startswith(f"{page}:")), 1)
 
 
-def _size(text):
-    """How bad it is, when the text says so: the missing contrast, or the pixels that do not fit."""
-    if found := re.search(r"a contrast of ([\d.]+), it needs ([\d.]+)", text):
-        return round(100 * (float(found[2]) - float(found[1])))
-    found = re.match(r"(\d+) pixels wide", text)
-    return int(found[1]) if found else 0
+def _some(names, count=3):
+    """The first names, and how many there are besides."""
+    more = len(names) - count
+    return ", ".join(names[:count]) + (f" and {more} more" if more > 0 else "")
 
 
 def _share(before, after):

@@ -115,7 +115,7 @@ function look(selector) {
       const box = element.getBoundingClientRect();
       return box.width > 0 && (box.right > width + 1 || box.left < -1);
     });
-    const text = `${document.documentElement.scrollWidth} pixels wide in a window of ${width}`;
+    const text = `the content does not fit into a window of ${width} pixels`;
     problems.push({ rule: 'wider-than-the-window', where: wide.length ? name(wide.at(-1)) : 'body', text });
   }
   const links = [...document.querySelectorAll('a[href]')].map((link) => link.href)
@@ -132,7 +132,7 @@ async function accessibility() {
     rule.nodes.map((node) => {
       const colours = node.any.find(({ data }) => data?.contrastRatio)?.data;
       const contrast = colours && `text ${colours.fgColor} on ${colours.bgColor} has a contrast of `
-        + `${colours.contrastRatio}, it needs ${colours.expectedContrastRatio}`;
+        + `${colours.contrastRatio}, it needs ${colours.expectedContrastRatio.replace(':1', '')}`;
       return { rule: rule.id, where: node.target.flat().join(' '), text: contrast || rule.help };
     })
   ));

@@ -32,5 +32,6 @@ MISTAKES = {
 @pytest.mark.parametrize("name", ON_THE_PLATFORM)
 def test_the_mistakes_of_the_sample(name):
     result = run_check(name, SAMPLE)
-    assert not result.error
+    if result.error:
+        pytest.fail(result.error, pytrace=False)
     assert sorted(f"{found.rule} {found.file}" for found in result.new + result.old) == MISTAKES[name]

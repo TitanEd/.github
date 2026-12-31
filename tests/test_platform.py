@@ -317,7 +317,7 @@ def test_slow_addresses(versions, fake, capsys):
 
     fake.times = [
         took("shop/", 1.9, 20),
-        took("shop/report/$", 9, 9),
+        took("shop/report/$", 9, 9000),
         took("shop/bills/", 2.1, 9),
         took("shop/a/", 1, 201),
     ]
@@ -327,7 +327,8 @@ def test_slow_addresses(versions, fake, capsys):
         "/shop/bills/",
         "/shop/a/",
     ]
-    assert "4 addresses, the slowest first:\n   9.00 s      9 queries  /shop/report/" in capsys.readouterr().out
+    assert "9,000 or more queries" in result.old[0].message
+    assert "4 addresses, the slowest first:\n   9.00 s   9000 queries  /shop/report/" in capsys.readouterr().out
 
 
 def test_the_speed_needs_the_database_of_a_new_site(versions, fake):

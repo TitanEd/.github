@@ -136,7 +136,8 @@ def speed(repo):
     for row in rows:
         if any(row[what] > most[what] for what in most):
             address = f"/{row['route'].rstrip('$')}"
-            text = f"GET {address} takes {row['seconds']:.1f} seconds and {row['queries']} queries when there is much data."
+            queries = "9,000 or more" if row["queries"] >= 9000 else row["queries"]  # Django keeps the last 9,000
+            text = f"GET {address} takes {row['seconds']:.1f} seconds and {queries} queries when there is much data."
             fix = "Read only what the page shows, in pages, and with one query for all rows."
             yield Problem(row["file"], row["line"], "slow-address", text, fix, key=address, known=address in known)
 

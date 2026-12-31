@@ -192,7 +192,7 @@ new-site: {known: [shop.0004_fill_prices]}                    # known problems; 
 speed: {seconds: 3, queries: 200, known: ["/shop/report/"]}
 ```
 
-Both take about half an hour together, so a workflow with `on: schedule` runs them once a week. On your own computer,
+Both take about fifteen minutes together, so a workflow with `on: schedule` runs them once a week. On your own computer,
 start Open edX with a MySQL first: `CHECKS_MYSQL=mysql:8.4.11 platform/start.sh …`.
 
 Libraries that are copied into a repository are listed in `.github/bundled-libraries.yml`, so that `libraries` knows

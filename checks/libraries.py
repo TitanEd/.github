@@ -23,8 +23,8 @@ SERIOUS = ("MALICIOUS", "CRITICAL", "HIGH", "MODERATE")
 
 
 REQUIREMENTS = ("requirements*.txt", "requirements/*.txt", "**/requirements/*.txt", "**/requirements/*.in")
-# Files with the tools of developers and tests: their holes never reach a user of the platform.
-FOR_DEVELOPERS = re.compile(r"(test|quality|dev|doc)[\w-]*\.(in|txt)$")
+# Files with the tools of developers, tests and these checks: their holes never reach a user of the platform.
+FOR_DEVELOPERS = re.compile(r"^\.github/|(test|quality|dev|doc)[\w-]*\.(in|txt)$")
 
 
 @dataclass(frozen=True)

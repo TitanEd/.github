@@ -4,9 +4,9 @@ import subprocess
 
 import pytest
 
+from checks import libraries
 from checks.__main__ import run_check
 from checks.core import Repo, Settings
-from checks.libraries import copied
 
 # Check, file, wrong text, rule that must find it, correct text.
 CASES = [
@@ -226,8 +226,25 @@ def test_the_list_of_copied_libraries_must_tell_the_truth(versions):
         "- {name: jquery, version: 3.6.0, path: js/jquery.js}\n- {name: swiper, version: 5.3.7, path: js/swiper.js}\n"
     )
     versions.before(js__jquery_dot_js="/* jQuery v3.7.1 */\n", _dot_github__bundled_dash_libraries_dot_yml=listed)
-    found = list(copied(Repo(versions.head, Settings())))
+    found = list(libraries.copied(Repo(versions.head, Settings())))
     assert [problem.message for problem in found] == [
         "jquery: js/jquery.js is not version 3.6.0.",
         "swiper: js/swiper.js does not exist.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("path", "rejects"),
+    [
+        ("requirements/base.in", True),
+        ("requirements/quality.in", False),
+        ("_dot_github__checks__requirements.txt", False),
+    ],
+)
+def test_a_hole_in_a_tool_of_developers_does_not_reject(versions, monkeypatch, path, rejects):
+    hole = {"name": "CVE-1", "summary": "Bad", "severity": "HIGH", "fixed": "1.1"}
+    monkeypatch.setattr(libraries, "run", lambda *_, **__: "example==1.0\n")
+    monkeypatch.setattr(libraries, "_ask", lambda used: {library: [hole] for library in used})
+    versions.before()
+    versions.after(**{path: "example==1.0\n"})
+    assert run_check("libraries", versions.head, versions.base).rejects is rejects

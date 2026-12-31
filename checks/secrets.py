@@ -17,7 +17,13 @@ def secrets(repo):
 
 def secrets_of_commits(repo, commits):
     """The commits of the pull request; ``commits`` are options of ``git log``."""
-    return _scan(["git", repo.root, f"--log-opts=--no-merges {commits}"], repo, in_history=True)
+    found = _scan(["git", repo.root, f"--log-opts=--no-merges {commits}"], repo, in_history=True)
+    if not found:
+        return []
+    # A value that is marked as harmless by now was harmless in the earlier commits too.
+    now = {problem.key for problem in secrets(repo)}
+    marked = {problem.key for problem in _scan(["dir", repo.root, "--ignore-gitleaks-allow"], repo)} - now
+    return [problem for problem in found if problem.key not in marked]
 
 
 def _scan(what, repo, in_history=False):

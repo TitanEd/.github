@@ -229,6 +229,14 @@ def test_secret_in_an_earlier_commit_of_the_pull_request(versions):
     assert [found.file for found in later.new] == ["b.py"]
 
 
+def test_a_value_marked_as_harmless_is_harmless_in_earlier_commits_too(versions):
+    key = "sk-ant-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
+    versions.before(a_dot_py="")
+    versions.after(b_dot_py=f'KEY = "{key}"\n')
+    versions.after(b_dot_py=f'KEY = "{key}"  # gitleaks:allow - made up\n')
+    assert not run_check("secrets", versions.head, versions.base, commits="--max-count=2 HEAD").new
+
+
 def test_files_we_did_not_write_are_left_alone(versions):
     versions.before(_dot_github__checks_dot_yml="not_ours: ['vendor/**']\n")
     versions.after(vendor__a_dot_js="missing(1);")
@@ -253,6 +261,15 @@ def test_the_list_of_copied_libraries_must_tell_the_truth(versions):
         "jquery: js/jquery.js is not version 3.6.0.",
         "swiper: js/swiper.js does not exist.",
     ]
+
+
+def test_a_library_that_is_only_listed_now_was_there_before(versions):
+    versions.before(js__jquery_dot_js="/* jQuery v3.6.0 */\n")
+    names = {"jquery": "js/jquery.js", "swiper": "js/swiper.js"}
+    listed = "".join(f"- {{name: {name}, version: 3.6.0, path: {path}}}\n" for name, path in names.items())
+    versions.after(js__swiper_dot_js="// swiper 3.6.0\n", _dot_github__bundled_dash_libraries_dot_yml=listed)
+    before = Repo(versions.base, Settings.read(versions.head))
+    assert [entry["name"] for entry in libraries.copied_ones(before)] == ["jquery"]
 
 
 @pytest.mark.parametrize(

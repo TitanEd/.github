@@ -15,12 +15,10 @@ import yaml
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-from .core import CheckError, Problem, run
+from .core import BUNDLED, CheckError, Problem, run
 
 SERVICE = "https://api.osv.dev/v1"
-BUNDLED = ".github/bundled-libraries.yml"
 SERIOUS = ("MALICIOUS", "CRITICAL", "HIGH", "MODERATE")
-
 
 REQUIREMENTS = ("requirements*.txt", "requirements/*.txt", "**/requirements/*.txt", "**/requirements/*.in")
 # Files with the tools of developers, tests and these checks: their holes never reach a user of the platform.
@@ -60,13 +58,13 @@ def _all(repo):
         yield from _project(repo, path)
     for path in repo.files("package-lock.json"):
         yield from _node(repo, path)
-    for entry in _copied(repo):
+    for entry in copied_ones(repo):
         yield ("npm", entry["name"], str(entry["version"])), Use(entry["path"])
 
 
 def copied(repo):
     """The list of the libraries copied into the repository tells the truth."""
-    for entry in _copied(repo):
+    for entry in copied_ones(repo):
         path, version = entry["path"], str(entry["version"])
         if not (repo.root / path).is_file():
             text = f"{entry['name']}: {path} does not exist."
@@ -160,11 +158,16 @@ def _node(repo, path):
             yield ("npm", name, package["version"]), Use(path, 1, for_developers)
 
 
-def _copied(repo):
-    """Libraries copied into the repository, listed by hand."""
+def copied_ones(repo):
+    """
+    Libraries copied into the repository, listed by hand. The version before the pull request had those too that are
+    only listed now.
+    """
     file = repo.root / BUNDLED
-    listed = yaml.safe_load(file.read_text(encoding="utf-8")) if file.exists() else []
-    return [entry for entry in listed or [] if entry.get("version")]
+    own = (yaml.safe_load(file.read_text(encoding="utf-8")) if file.exists() else None) or []
+    paths = {entry["path"] for entry in own}
+    late = [one for one in repo.settings.copied if one["path"] not in paths and (repo.root / one["path"]).is_file()]
+    return [entry for entry in own + late if entry.get("version")]
 
 
 def _ask(used):

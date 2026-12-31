@@ -68,6 +68,20 @@ CASES = [
     (
         "security",
         "a.py",
+        "def a(request):\n    page = request.POST.get('next', '').strip() or '/'\n    return HttpResponseRedirect(page)\n",
+        "redirect-to-any-address",
+        "def a(request):\n    page = page_of(course=request.POST.get('course'))\n    return HttpResponseRedirect(page)\n",
+    ),
+    (
+        "security",
+        "a.py",
+        "def a(request):\n    return redirect(f\"{request.GET['next']}?done=1\")\n",
+        "redirect-to-any-address",
+        "def a(request):\n    return redirect(f\"/courses/?q={request.GET['q']}\")\n",
+    ),
+    (
+        "security",
+        "a.py",
         "def a(request):\n    return requests.get(request.GET['url'], timeout=5)\n",
         "outside-call-with-address-of-the-request",
         "def a(request):\n    return requests.get('https://example.com', timeout=5)\n",

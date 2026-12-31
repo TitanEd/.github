@@ -108,14 +108,25 @@ rules:
     metadata:
       fix: "Check the address first with url_has_allowed_host_and_scheme()."
     mode: taint
+    options:
+      # A function that makes an address of our own out of what it gets, such as page_of(request.GET["course"]).
+      taint_assume_safe_functions: true
     pattern-sources:
-      - pattern: request.GET[...]
-      - pattern: request.GET.get(...)
-      - pattern: request.POST[...]
-      - pattern: request.POST.get(...)
-      - pattern: request.data.get(...)
+      - patterns:
+          - pattern-either:
+              - pattern: request.$PART[...]
+              - pattern: request.$PART.get(...)
+              - pattern: request.$PART.get(...).$METHOD(...)
+              - pattern: str(request.$PART.get(...))
+              - pattern: unquote(request.$PART.get(...))
+          - metavariable-regex: {metavariable: $PART, regex: ^(GET|POST|data|query_params)$}
       - pattern: request.META.get("HTTP_REFERER", ...)
     pattern-sanitizers:
+      # A page of our own, whatever comes after its address.
+      - patterns:
+          - pattern: $START + $REST
+          - metavariable-regex: {metavariable: $START, regex: '^["'']/[^/].*'}
+      - pattern-regex: 'f"/[^/{"][^"\n]*"'
       - pattern: reverse(...)
       - pattern: get_redirect_url(...)
       - patterns:

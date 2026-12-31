@@ -1,6 +1,6 @@
 # Python tools of the checks. After a change: uv pip compile --generate-hashes --python-version 3.12 -o tools/requirements.txt tools/requirements.in
 babel
-django<6
+django<7
 jinja2
 mako
 packaging

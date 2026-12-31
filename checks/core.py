@@ -18,7 +18,6 @@ import yaml
 
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
 SETTINGS_FILE = ".github/checks.yml"
-BUNDLED = ".github/bundled-libraries.yml"
 MODES = {
     "all": "every problem rejects the pull request",
     "new": "only problems the pull request adds reject it",
@@ -98,11 +97,14 @@ def fits(path, patterns):
 
 
 class Settings:
-    """The repository's ``.github/checks.yml``, and its list of ``copied`` libraries."""
+    """
+    The repository's ``.github/checks.yml``. Both versions use those of the pull request, also what the other files in
+    ``.github`` say: a page or a library that is only listed now was there before.
+    """
 
-    def __init__(self, data=None, copied=None):
+    def __init__(self, data=None, root=None):
         data = data or {}
-        self.copied = copied or []
+        self.root = root
         unknown = set(data) - {"checks", "not_ours", "settings"}
         if unknown:
             raise CheckError(f"{SETTINGS_FILE}: unknown entries {', '.join(sorted(unknown))}")
@@ -115,8 +117,17 @@ class Settings:
 
     @classmethod
     def read(cls, root):
-        files = [Path(root) / name for name in (SETTINGS_FILE, BUNDLED)]
-        return cls(*(yaml.safe_load(file.read_text(encoding="utf-8")) if file.exists() else None for file in files))
+        path = Path(root) / SETTINGS_FILE
+        return cls(yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None, Path(root))
+
+    def text(self, name):
+        """A file in the folder ``.github`` of the pull request, or None."""
+        path = self.root and self.root / ".github" / name
+        return path.read_text(encoding="utf-8") if path and path.is_file() else None
+
+    def file(self, name):
+        """What such a file says."""
+        return yaml.safe_load(self.text(name) or "")
 
     def mode(self, check):
         return self.modes.get(check, "new")

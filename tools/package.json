@@ -6,6 +6,7 @@
   "dependencies": {
     "@babel/parser": "^8.1.9",
     "@formatjs/icu-messageformat-parser": "3.5.23",
+    "axe-core": "^4.14.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "parse5": "^8.0.0",

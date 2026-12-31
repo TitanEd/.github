@@ -15,9 +15,11 @@ import yaml
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-from .core import BUNDLED, CheckError, Problem, run
+from .core import CheckError, Problem, run
 
 SERVICE = "https://api.osv.dev/v1"
+LIST = "bundled-libraries.yml"
+BUNDLED = f".github/{LIST}"
 SERIOUS = ("MALICIOUS", "CRITICAL", "HIGH", "MODERATE")
 
 REQUIREMENTS = ("requirements*.txt", "requirements/*.txt", "**/requirements/*.txt", "**/requirements/*.in")
@@ -166,7 +168,8 @@ def copied_ones(repo):
     file = repo.root / BUNDLED
     own = (yaml.safe_load(file.read_text(encoding="utf-8")) if file.exists() else None) or []
     paths = {entry["path"] for entry in own}
-    late = [one for one in repo.settings.copied if one["path"] not in paths and (repo.root / one["path"]).is_file()]
+    listed = repo.settings.file(LIST) or []
+    late = [one for one in listed if one["path"] not in paths and (repo.root / one["path"]).is_file()]
     return [entry for entry in own + late if entry.get("version")]
 
 

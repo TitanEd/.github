@@ -12,6 +12,7 @@ from . import (
     libraries,
     links,
     own_tests,
+    pages,
     pictures,
     platform,
     python,
@@ -78,6 +79,11 @@ WITH_TESTS = {
     "repeated-queries": Check("Slow queries: one query for every row", (own_tests.repeated_queries,), slow=True),
     "coverage": Check("New code is tested", (own_tests.tested,), of_changes=True),
 }
+# These open the pages of .github/pages.yml in Chrome.
+IN_A_BROWSER = {
+    "pages": Check("Page test in a real browser", (pages.pages,), local=False),
+    "screenshots": Check("Screenshots before and after", (pages.screenshots,), of_changes=True),
+}
 # These need a running Open edX (platform/start.sh).
 ON_THE_PLATFORM = {
     "loads": Check("LMS and Studio start, and every module loads", (platform.loads,), slow=True),
@@ -88,7 +94,7 @@ ON_THE_PLATFORM = {
 
 def find(name, root):
     """The check with this name: one of ours, or one of the repository."""
-    shared = {**CHECKS, **WITH_TESTS, **ON_THE_PLATFORM}
+    shared = {**CHECKS, **WITH_TESTS, **IN_A_BROWSER, **ON_THE_PLATFORM}
     if name in shared:
         return shared[name]
     file = root / ".github" / "checks" / f"{name}.py"

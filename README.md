@@ -46,6 +46,13 @@ These run the repository's own tests, inside a throwaway Open edX or without one
 | `repeated-queries` | Lines that asked the database once for every row while the tests ran (run `tests` first) |
 | `coverage` | New lines no test ran (run `tests` first) |
 
+These open pages in Chrome (see "Pages in a browser"):
+
+| Name | What it finds |
+| --- | --- |
+| `pages` | Pages that do not open, errors of scripts, missing files, broken pictures and links, text that is hard to read, content that does not fit the window, and confidential values in the console |
+| `screenshots` | Everything that looks different. It never rejects: the report `pictures` shows each part before and after |
+
 These need the throwaway Open edX. There is nothing in its database:
 
 | Name | What it finds |
@@ -63,7 +70,7 @@ A repository runs those it needs, and can add its own (below).
 ./local.sh ../my-repository main syntax names    # only these two
 ```
 
-You need git, curl, Python 3.12 and Node 22 or newer. The first run installs the tools.
+You need git, curl, Python 3.12 and Node 22 or newer, and Chrome for the pages. The first run installs the tools.
 
 For the checks that need Open edX, start it first (Docker, 6 GB of memory). `CHECKS_CPUS=2` keeps it small:
 
@@ -111,6 +118,23 @@ settings:          # options of single checks
 | `platform` | `needs`: the apps of our other packages, each with the files that cannot run without it |
 
 Requirements that Open edX's image lacks go into `.github/platform/requirements.txt`.
+
+### Pages in a browser
+
+`.github/pages.yml` names the pages that `pages` and `screenshots` open, with the pull request and without it:
+
+```yaml
+server: node scripts/preview-server.js   # runs in the repository, as long as the pages are open
+address: http://127.0.0.1:8765
+parts: .preview-card      # one picture of each; without this line, one of the whole page
+links: false              # do not follow the links of the pages
+pages:
+  light: /light.html
+  arabic: {path: /light.html, cookies: {language: ar}}
+  phone: {path: /light.html, width: 390}
+```
+
+With `looks`, every page is opened in each of them: `looks: {light: {}, phone: {width: 390}}`.
 
 ### Who may call which address
 

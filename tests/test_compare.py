@@ -50,6 +50,15 @@ def test_a_problem_that_grows_is_new():
     assert compare([small], [big], changes) == ([], [small])
 
 
+def test_equal_names_of_different_size_are_not_mixed_up():
+    small, big = (Problem("a.py", line, "too-many-branches", "x", key="f", size=line) for line in (12, 15))
+    changes = Changes()
+    assert compare([small, big], [big, small], changes) == ([], [small, big])
+    changes.files, changes.added["a.py"] = {"a.py": "a.py"}, {14}
+    grown = Problem("a.py", 14, "too-many-branches", "x", key="f", size=14)
+    assert compare([grown, big], [small, big], changes) == ([grown], [big])
+
+
 @pytest.mark.parametrize(
     ("mode", "rejects"),
     [("all", True), ("new", False), ("report", False)],

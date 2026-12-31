@@ -10,6 +10,7 @@ src = [".", "backend"]
 "**/__init__.py" = ["F401", "D104"]
 "**/management/commands/*.py" = ["T20"]
 "**/scripts/**" = ["T20", "S603", "S607"]
+"**/.github/**" = ["T20", "S603", "S607"]
 "**/migrations/*.py" = ["D", "I", "E", "W", "B", "DJ", "C901", "PLR"]
 "**/settings/**" = ["D"]
 

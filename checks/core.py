@@ -222,8 +222,9 @@ def compare(head, base, changes, local=False):
             old.append(problem)
             continue
         sizes = before[(changes.files.get(problem.file) or problem.file, *problem.identity)]
-        if sizes and (max(sizes) >= problem.size or not changes.touch(problem)):
-            sizes.remove(max(sizes))
+        as_big = [size for size in sizes if size >= problem.size]
+        if as_big or (sizes and not changes.touch(problem)):
+            sizes.remove(min(as_big) if as_big else max(sizes))
             old.append(problem)
         else:
             new.append(problem)

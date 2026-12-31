@@ -1,6 +1,8 @@
 """The robot rejects, waits or merges, and says why."""
 
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 import pytest
 
@@ -243,3 +245,31 @@ def test_a_skipped_run_says_nothing(monkeypatch):
     github = GitHub("someone/something", "token")
     monkeypatch.setattr(github, "_all", lambda path, name: rows)
     assert [row["conclusion"] for row in github.runs(NOW, "pr-checks.yml")] == ["failure"]
+
+
+def test_the_token_stays_with_github():
+    """The results of a run are stored with somebody else."""
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        """Leads to another address, and answers there with the token it got."""
+
+        def do_GET(self):
+            if self.path == "/github":
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write((self.headers.get("Authorization") or "no token").encode())
+
+        def log_message(self, *_arguments):
+            """Quiet."""
+
+    server = HTTPServer(("127.0.0.1", 0), Elsewhere)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        address = f"http://127.0.0.1:{server.server_port}/github"
+        assert GitHub("someone/something", "token")._open("GET", address) == b"no token"
+    finally:
+        server.shutdown()

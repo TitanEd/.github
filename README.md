@@ -190,7 +190,7 @@ jobs:
 The checks that need Open edX go into a second job, after `actions/platform` has started it.
 
 The workflow must be called `pr-checks.yml`: the robot looks for its runs. It names no branch, so it runs wherever a pull
-request goes. The robot needs two more files, `merge-robot.yml` and `review.yml`; those of this repository are the
+request goes. The robot needs two more files, `merge-robot.yml` and `signal.yml`; those of this repository are the
 example. GitHub always takes `merge-robot.yml` from the default branch, so a pull request cannot change its own judge.
 
 ## Change a check
